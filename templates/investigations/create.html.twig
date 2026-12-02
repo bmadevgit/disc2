@@ -1,0 +1,1546 @@
+{% extends 'layout.html.twig' %}
+{% set isEdit = (mode ?? 'create') == 'edit' %}
+{% set canEdit = edit ?? true %}
+{% set dossierTypes = constant('App\\Domain\\CaseFile\\InvestigationOptions::DOSSIER_TYPES') %}
+{% set personnelStandalone = constant('App\\Domain\\CaseFile\\InvestigationOptions::PERSONNEL_TYPE_STANDALONE') %}
+{% set personnelGroups = constant('App\\Domain\\CaseFile\\InvestigationOptions::PERSONNEL_TYPE_GROUPS') %}
+{% set personnelTypes = constant('App\\Domain\\CaseFile\\InvestigationOptions::PERSONNEL_TYPES') %}
+{% set otherPersonnelTypes = constant('App\\Domain\\CaseFile\\InvestigationOptions::OTHER_PERSONNEL_TYPES') %}
+{% set suspectStatuses = constant('App\\Domain\\CaseFile\\InvestigationOptions::SUSPECT_STATUSES') %}
+{% set otherStatusValue = constant('App\\Domain\\CaseFile\\InvestigationOptions::OTHER_STATUS') %}
+{% set investigationMethods = constant('App\\Domain\\CaseFile\\InvestigationOptions::INVESTIGATION_METHODS') %}
+{% set skipReasons = constant('App\\Domain\\CaseFile\\InvestigationOptions::SKIP_REASON_CATEGORIES') %}
+{% set resultReportOutcomes = constant('App\\Domain\\CaseFile\\InvestigationOptions::RESULT_REPORT_OUTCOMES') %}
+{% set resultSeverities = constant('App\\Domain\\CaseFile\\InvestigationOptions::RESULT_SEVERITIES') %}
+{% set commanderDecisionsPart1 = constant('App\\Domain\\CaseFile\\InvestigationOptions::COMMANDER_DECISIONS_PART1') %}
+{% set commanderDecisionsPart2 = constant('App\\Domain\\CaseFile\\InvestigationOptions::COMMANDER_DECISIONS_PART2') %}
+{% set selectedCaseIds = linked_case_ids ?? [] %}
+{% set currentActionType = dossier.action_type ?? 'conduct' %}
+{% set initialSuspects = suspects is defined and suspects|length > 0 ? suspects : [] %}
+{% set currentSuspectMode = initialSuspects|length > 0 ? 'known' : 'unknown' %}
+{% set emptyTeamResult = {
+    'has_result': false,
+    'report_doc_number': '',
+    'report_doc_date': '',
+    'report_outcome': '',
+    'report_outcome_other': '',
+    'report_severity': '',
+    'submission_doc_number': '',
+    'submission_doc_date': '',
+    'directive_doc_number': '',
+    'directive_date': '',
+    'commander_decision': '',
+    'commander_decision_other': '',
+    'items': []
+} %}
+{% set initialTeams = teams is defined and teams|length > 0 ? teams : [{
+    'id': '',
+    'team_no': 1,
+    'team_definition': '',
+    'dossier_type': dossier.dossier_type ?? '',
+    'dossier_type_other': dossier.dossier_type_other ?? '',
+    'investigation_method': 'authority_direct',
+    'action_start_date': '',
+    'action_remarks': '',
+    'order_number': '',
+    'order_date': '',
+    'chair_acknowledged_date': '',
+    'first_meeting_date': '',
+    'duration_days': 30,
+    'count_start_date': '',
+    'due_date': '',
+    'effective_due_date': '',
+    'total_cumulative_days': 30,
+    'extension_days_total': 0,
+    'assigned_suspect_ids': [],
+    'result': emptyTeamResult,
+    'has_result': false,
+    'result_summary': '',
+    'extensions': []
+}] %}
+{% set caseDetailsList = [] %}
+{% for item in cases %}
+    {% set caseDetailsList = caseDetailsList|merge([item.intake_detail ?? {}]) %}
+{% endfor %}
+
+{% block title %}{{ isEdit ? ('สำนวนสืบสวน ' ~ dossier.dossier_code ~ ' · สำนวนสืบสวน') : 'สร้างสำนวนสืบสวน · สำนวนสืบสวน' }} · BMA DCTS{% endblock %}
+{% block breadcrumb_parents %}<span class="breadcrumb-sep" aria-hidden="true">›</span><a href="{{ path('investigation_index') }}">สำนวนสืบสวน</a>{% endblock %}
+{% block breadcrumb %}{{ isEdit ? dossier.dossier_code : 'สร้างสำนวนสืบสวน' }}{% endblock %}
+{% block page_title %}{{ isEdit ? ('สำนวนสืบสวน — แก้ไขสำนวน ' ~ dossier.dossier_code) : 'สำนวนสืบสวน — สร้างสำนวนสืบสวน' }}{% endblock %}
+{% block nav_active %}{{ isEdit ? 'investigation_edit' : 'investigation_create' }}{% endblock %}
+
+{% block content %}
+    {% if app.request.query.has('saved') %}
+        <div class="notice" role="status">บันทึกข้อมูลสำนวนสืบสวน และปรับปรุงประวัติการดำเนินการเรียบร้อยแล้ว</div>
+    {% endif %}
+
+    {% if isEdit %}
+        <section class="card hero" style="margin-bottom:18px">
+            <div>
+                <a class="back-link" href="{{ path('investigation_index') }}">← กลับรายการสำนวนสืบสวนทั้งหมด</a>
+                <h1 class="section-title tabular">สำนวนสืบสวน {{ dossier.dossier_code }}</h1>
+                {% if dossier.dossier_definition %}
+                    <div style="font-size:13.5px;color:#1e293b;margin-bottom:4px">{{ dossier.dossier_definition }}</div>
+                {% endif %}
+                <div class="muted">
+                    เชื่อมโยง {{ selectedCaseIds|length }} เรื่อง
+                    {% if dossier.action_type == 'conduct' %}· {{ teams|length }} ชุดสืบสวน{% endif %}
+                    · {{ initialSuspects|length > 0 ? ('ผู้ถูกกล่าวหา ' ~ initialSuspects|length ~ ' ราย') : 'ยังไม่ทราบตัวผู้กระทำผิด' }}
+                    · บันทึกประวัติ {{ activity_logs|length }} รายการ
+                </div>
+            </div>
+            <div class="hero-actions">
+                <span class="pill {{ canEdit ? 'workflow-clear' : 'readonly' }}">{{ canEdit ? 'แก้ไขได้' : 'อ่านอย่างเดียว' }}</span>
+                {% if dossier.action_type == 'skip' and selectedCaseIds|length > 0 and is_granted('CASE_CREATE') %}
+                    <a class="btn small green" href="{{ path('inquiry_create') }}?from_case={{ selectedCaseIds[0] }}">ส่งต่อเมนู 3 (สำนวนสอบสวน) →</a>
+                {% endif %}
+            </div>
+        </section>
+    {% endif %}
+
+    <form
+        id="investigation-create-form"
+        class="intake-form"
+        method="post"
+        action="{{ path('investigation_save') }}"
+        data-mode="{{ isEdit ? 'edit' : 'create' }}"
+        data-readonly="{{ canEdit ? '0' : '1' }}"
+        data-actor-name="{{ app.user.name }}"
+        novalidate
+    >
+        <input type="hidden" name="csrf" value="{{ csrf_token('disc2_form') }}">
+        <input type="hidden" id="inv-suspect-mode" name="suspect_mode" value="{{ currentSuspectMode }}">
+        {% if isEdit and dossier.id %}
+            <input type="hidden" name="dossier_id" value="{{ dossier.id }}">
+        {% endif %}
+
+        <div id="inv-validation-summary" class="notice danger" role="alert" hidden></div>
+
+        {# =====================================================
+           Section 1: ข้อมูลสำนวนเบื้องต้น (Dossier Basic Info)
+           1. รหัสสำนวนสืบสวน -> 2. นิยามสำนวนสืบสวน -> 3. เรื่องจากทะเบียนเรื่อง
+           ===================================================== #}
+        <section class="card" id="section-1-basic" aria-labelledby="section-1-title">
+            <div class="card-header">
+                <div>
+                    <h2 id="section-1-title" class="section-title">
+                        <span class="intake-section-badge">ส่วนที่ 1</span>
+                        ข้อมูลสำนวนเบื้องต้น
+                    </h2>
+                    <p class="card-subtitle">กำหนดรหัสสำนวนสืบสวน นิยามขอบเขตของสำนวน และเชื่อมโยงเรื่องจากทะเบียนเรื่อง (1 เรื่องหรือหลายเรื่อง)</p>
+                </div>
+                <span id="selected-cases-pill" class="pill {{ selectedCaseIds|length > 0 ? 'workflow-clear' : 'workflow-neutral' }} tabular">
+                    เลือกแล้ว {{ selectedCaseIds|length }} เรื่อง
+                </span>
+            </div>
+
+            {# 1. รหัสสำนวนสืบสวน #}
+            <div class="intake-field" style="margin-bottom:16px">
+                <div class="intake-label-row">
+                    <label for="inv-dossier-code">รหัสสำนวนสืบสวน <span class="required-mark">*</span></label>
+                </div>
+                <div class="intake-code-wrap">
+                    <input
+                        id="inv-dossier-code"
+                        type="text"
+                        name="dossier_code"
+                        class="intake-code-input tabular"
+                        value="{{ dossier.dossier_code }}"
+                        placeholder="เช่น INV-256912-00001"
+                        required
+                        {{ not canEdit ? 'readonly' : '' }}
+                    >
+                    <span class="pill workflow-clear intake-code-pill">{{ isEdit ? 'รหัสสำนวน' : 'Auto-generated' }}</span>
+                </div>
+            </div>
+
+            {# 2. นิยามสำนวนสืบสวน (Optional) #}
+            <div class="intake-field" style="margin-bottom:18px">
+                <label for="inv-dossier-definition">นิยามสำนวนสืบสวน <span class="optional-tag">(ไม่บังคับ)</span></label>
+                <input
+                    id="inv-dossier-definition"
+                    type="text"
+                    name="dossier_definition"
+                    maxlength="500"
+                    value="{{ dossier.dossier_definition ?? '' }}"
+                    placeholder="ระบุนิยามหรือขอบเขตโดยรวมของสำนวนสืบสวนนี้ (ถ้ามี)"
+                    {{ not canEdit ? 'disabled' : '' }}
+                >
+            </div>
+
+            {# 3. เรื่องจากทะเบียนเรื่อง #}
+            <div class="intake-subcard" style="margin-top:0">
+                <div class="intake-subcard-header">
+                    <div>
+                        <h3 class="intake-subcard-title">เรื่องจากทะเบียนเรื่อง <span class="required-mark">*</span></h3>
+                        <p class="intake-subcard-sub">สามารถเลือกเชื่อมโยงได้ <strong>1 เรื่อง หรือหลายเรื่อง</strong> และกดปุ่ม “ดูรายละเอียดเรื่อง” เพื่อตรวจสอบข้อมูลครบทั้ง 3 ส่วน</p>
+                    </div>
+                </div>
+
+                <div id="selected-cases-chips" class="selected-chips-bar" aria-live="polite"></div>
+
+                <div class="intake-field" style="margin-bottom:12px">
+                    <label for="case-picker-search">ค้นหาเรื่องในทะเบียนเรื่อง</label>
+                    <input
+                        id="case-picker-search"
+                        type="search"
+                        placeholder="พิมพ์รหัสเรื่อง ชื่อเรื่อง หรือชื่อหน่วยงานเพื่อกรองรายการ"
+                    >
+                </div>
+
+                {% if cases %}
+                    <div id="case-picker-list" class="case-picker-list" role="group" aria-label="รายการเรื่องจากทะเบียนเรื่อง">
+                        {% for item in cases %}
+                            {% set isChecked = item.id in selectedCaseIds %}
+                            {% set caseLabel = item['เลขที่สำนวน'] ?: ('#' ~ item.id) %}
+                            <div
+                                class="case-picker-item{{ isChecked ? ' is-checked' : '' }}"
+                                data-search="{{ (caseLabel ~ ' ' ~ item.unit ~ ' ' ~ item.case_type ~ ' ' ~ (item.preliminary_allegation ?? ''))|lower }}"
+                            >
+                                <label class="case-picker-check-label">
+                                    <input
+                                        type="checkbox"
+                                        name="case_ids[]"
+                                        value="{{ item.id }}"
+                                        data-case-number="{{ caseLabel }}"
+                                        data-case-unit="{{ item.unit ?: 'ยังไม่ระบุหน่วยงาน' }}"
+                                        {{ isChecked ? 'checked' : '' }}
+                                        {{ not canEdit ? 'disabled' : '' }}
+                                    >
+                                    <div>
+                                        <div><strong class="tabular">{{ caseLabel }}</strong></div>
+                                        {% if item.preliminary_allegation %}
+                                            <div style="font-size:12.5px;color:#334155;margin-top:2px">{{ item.preliminary_allegation }}</div>
+                                        {% endif %}
+                                        <div class="muted" style="font-size:12px">{{ item.unit ?: 'ยังไม่ระบุหน่วยงาน' }} · {{ item.case_type ?: 'ยังไม่ระบุประเภท' }}</div>
+                                        <div class="case-picker-footer">
+                                            <span class="pill workflow-stage">{{ item.stage_label }}</span>
+                                            {% if item.has_fact_track %}
+                                                <span class="pill workflow-neutral">มีรอบสืบสวนแล้ว</span>
+                                            {% endif %}
+                                        </div>
+                                    </div>
+                                </label>
+                                <button
+                                    type="button"
+                                    class="case-view-btn"
+                                    data-view-case="{{ item.id }}"
+                                    aria-label="ดูรายละเอียดเรื่อง {{ caseLabel }}"
+                                >
+                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/>
+                                        <circle cx="12" cy="12" r="3"/>
+                                    </svg>
+                                    ดูรายละเอียดเรื่อง
+                                </button>
+                            </div>
+                        {% endfor %}
+                    </div>
+                {% else %}
+                    <div class="notice warn" style="margin-bottom:0">
+                        ยังไม่มีเรื่องในทะเบียนเรื่องในขอบเขตสิทธิ์ของท่าน — <a href="{{ path('case_create') }}">ไปเมนู "รับเรื่องใหม่"</a>
+                    </div>
+                {% endif %}
+            </div>
+        </section>
+
+        {# =====================================================
+           Section 2: วิธีการดำเนินการสืบสวนข้อเท็จจริง (Investigation Action & Teams)
+           ===================================================== #}
+        <section class="card" id="section-2-action" aria-labelledby="section-2-title">
+            <div class="card-header">
+                <div>
+                    <h2 id="section-2-title" class="section-title">
+                        <span class="intake-section-badge">ส่วนที่ 2</span>
+                        วิธีการดำเนินการสืบสวนข้อเท็จจริง <span class="required-mark">*</span>
+                    </h2>
+                    <p class="card-subtitle">เลือกว่าจะดำเนินการสืบสวน (รองรับหลายชุดสืบสวน พร้อมประเภทสำนวน การรายงานผล และการขยายเวลาแยกแต่ละชุด) หรือไม่ต้องดำเนินการสืบสวนตามระเบียบ</p>
+                </div>
+                <span id="teams-count-pill" class="pill workflow-stage tabular">
+                    {{ currentActionType == 'skip' ? 'ไม่ต้องดำเนินการสืบสวน' : (initialTeams|length ~ ' ชุดสืบสวน') }}
+                </span>
+            </div>
+
+            <div class="path-toggle-grid" role="radiogroup" aria-label="แนวทางการดำเนินการสืบสวนข้อเท็จจริง">
+                <label class="path-card{{ currentActionType == 'conduct' ? ' is-selected' : '' }}" id="action-conduct-card">
+                    <input
+                        type="radio"
+                        name="action_type"
+                        value="conduct"
+                        {{ currentActionType == 'conduct' ? 'checked' : '' }}
+                        {{ not canEdit ? 'disabled' : '' }}
+                    >
+                    <div>
+                        <span class="path-card-title">ดำเนินการสืบสวน</span>
+                        <span class="path-card-desc">บริหารชุดสืบสวน ประเภทสำนวน วิธีดำเนินการ ผู้ถูกกล่าวหาของชุด การรายงานผล และการขยายระยะเวลาแยกเฉพาะแต่ละชุด</span>
+                    </div>
+                </label>
+
+                <label class="path-card{{ currentActionType == 'skip' ? ' is-selected-warn' : '' }}" id="action-skip-card">
+                    <input
+                        type="radio"
+                        name="action_type"
+                        value="skip"
+                        {{ currentActionType == 'skip' ? 'checked' : '' }}
+                        {{ not canEdit ? 'disabled' : '' }}
+                    >
+                    <div>
+                        <span class="path-card-title">ไม่ต้องดำเนินการสืบสวน</span>
+                        <span class="path-card-desc">งดเว้นขั้นตอนการสืบสวนข้อเท็จจริงตามเหตุผลที่กำหนดในระเบียบ ก.ก. พร้อมระบุรายละเอียดและเอกสารอ้างอิง</span>
+                    </div>
+                </label>
+            </div>
+
+            {# Option A: Repeatable Investigation Teams #}
+            <div id="action-conduct-panel" class="intake-subcard"{{ currentActionType == 'conduct' ? '' : ' hidden' }}>
+                <div class="intake-subcard-header" style="justify-content:space-between;flex-wrap:wrap">
+                    <div>
+                        <h3 class="intake-subcard-title">รายการชุดสืบสวนข้อเท็จจริง</h3>
+                        <p class="intake-subcard-sub">แต่ละชุดประกอบด้วยนิยามของชุด ประเภทสำนวน วิธีดำเนินการ ผู้ถูกกล่าวหาของชุด การรายงานผล และการขยายระยะเวลา</p>
+                    </div>
+                    {% if canEdit %}
+                        <button type="button" class="btn small secondary" id="add-team-btn">＋ เพิ่มชุดสืบสวน</button>
+                    {% endif %}
+                </div>
+
+                <div id="teams-list" class="teams-list" data-next-team-index="{{ initialTeams|length }}">
+                    {% for team in initialTeams %}
+                        {% set tIdx = loop.index0 %}
+                        {% set tNum = loop.index %}
+                        {% set tMethod = team.investigation_method ?: 'authority_direct' %}
+                        {% set tDef = team.team_definition ?? '' %}
+                        {% set tType = team.dossier_type ?? '' %}
+                        {% set tTypeOther = team.dossier_type_other ?? '' %}
+                        {% set tIsOtherType = tType in ['กรณีอื่น', 'อื่นๆ'] %}
+                        {% set tKey = team.id ? ('id_' ~ team.id) : ('team_' ~ tIdx) %}
+                        {% set tAssigned = team.assigned_suspect_ids ?? [] %}
+                        {% set tExtensions = team.extensions ?? [] %}
+                        {% set tResult = team.result ?? emptyTeamResult %}
+                        {% set isTeamNew = not team.id %}
+                        <article
+                            class="team-card"
+                            data-team-card="{{ tIdx }}"
+                            data-team-key="{{ tKey }}"
+                            data-assigned-suspects="{{ tAssigned|json_encode|e('html_attr') }}"
+                            data-default-all-suspects="{{ (isTeamNew or tAssigned|length == 0) ? '1' : '0' }}"
+                            data-team-result="{{ tResult|json_encode|e('html_attr') }}"
+                        >
+                            <input type="hidden" name="teams[{{ tIdx }}][id]" value="{{ team.id ?? '' }}">
+                            <input type="hidden" name="teams[{{ tIdx }}][client_key]" value="{{ tKey }}">
+                            <input type="hidden" name="teams[{{ tIdx }}][target_suspect_keys_submitted]" value="1">
+                            <div data-team-result-inputs hidden></div>
+
+                            <div class="team-card-header">
+                                <div class="team-card-heading">
+                                    <span class="title-accent" aria-hidden="true"></span>
+                                    <h4 class="team-card-title" data-team-title>
+                                        {{ tDef ? ('ชุดสืบสวนที่ ' ~ tNum ~ ' : ' ~ tDef) : ('ชุดสืบสวนที่ ' ~ tNum) }}
+                                    </h4>
+                                </div>
+                                <div class="team-card-header-right">
+                                    <div class="team-summary-badges" data-team-summary>
+                                        <span class="pill {{ tResult.has_result ? 'workflow-clear' : 'workflow-neutral' }}" data-team-result-badge>
+                                            {{ tResult.has_result ? 'รายงานผลแล้ว' : 'ยังไม่รายงานผล' }}
+                                        </span>
+                                        <span class="pill workflow-neutral tabular" data-team-total-days>รวม {{ team.total_cumulative_days ?? 30 }} วัน</span>
+                                        <span class="pill workflow-stage tabular" data-team-effective-due>ครบกำหนดล่าสุด: {{ team.effective_due_date ?: (team.due_date ?: 'ยังไม่ระบุ') }}</span>
+                                    </div>
+                                    {% if canEdit %}
+                                        <button type="button" class="btn small gray" data-remove-team{{ initialTeams|length <= 1 ? ' hidden' : '' }}>ลบชุดสืบสวน</button>
+                                    {% endif %}
+                                </div>
+                            </div>
+
+                            <div class="team-card-body">
+                                {# 1. นิยาม / ขอบเขตของชุด (Optional) #}
+                                <div class="intake-field" style="margin-bottom:16px">
+                                    <label>1. นิยาม / ขอบเขตของชุด <span class="optional-tag">(ไม่บังคับ)</span></label>
+                                    <input
+                                        type="text"
+                                        name="teams[{{ tIdx }}][team_definition]"
+                                        maxlength="255"
+                                        value="{{ tDef }}"
+                                        data-team-definition
+                                        placeholder="เช่น สืบสวนประเด็นการจัดซื้อจัดจ้าง, สืบสวนเฉพาะกลุ่มข้าราชการสายปฏิบัติการ..."
+                                        {{ not canEdit ? 'disabled' : '' }}
+                                    >
+                                </div>
+
+                                {# 2 & 3. ประเภทสำนวน + รายละเอียดเพิ่มเติม (เฉพาะกรณีเลือก "กรณีอื่น") #}
+                                <div class="intake-grid-2" style="margin-bottom:16px">
+                                    <div class="intake-field">
+                                        <label>2. ประเภทสำนวน <span class="required-mark">*</span></label>
+                                        <select
+                                            name="teams[{{ tIdx }}][dossier_type]"
+                                            data-team-dossier-type
+                                            required
+                                            {{ not canEdit ? 'disabled' : '' }}
+                                        >
+                                            <option value="">-- เลือกประเภทสำนวน --</option>
+                                            {% if tType and tType not in dossierTypes %}
+                                                <option value="{{ tType }}" selected>{{ tType }}</option>
+                                            {% endif %}
+                                            {% for type in dossierTypes %}
+                                                <option value="{{ type }}" {{ tType == type ? 'selected' : '' }}>{{ loop.index }}. {{ type }}</option>
+                                            {% endfor %}
+                                        </select>
+                                    </div>
+
+                                    <div class="intake-field" data-team-dossier-type-other-wrap{{ tIsOtherType ? '' : ' hidden' }}>
+                                        <label>3. รายละเอียดประเภทสำนวนเพิ่มเติม <span class="required-mark">*</span></label>
+                                        <input
+                                            type="text"
+                                            name="teams[{{ tIdx }}][dossier_type_other]"
+                                            data-team-dossier-type-other
+                                            value="{{ tTypeOther }}"
+                                            placeholder="ระบุรายละเอียดประเภทสำนวนเพิ่มเติม (กรณีเลือก “กรณีอื่น”)"
+                                            {{ (not canEdit or not tIsOtherType) ? 'disabled' : '' }}
+                                        >
+                                    </div>
+                                </div>
+
+                                {# 4. วิธีดำเนินการ #}
+                                <div style="margin-bottom:14px">
+                                    <label style="margin-bottom:8px">4. วิธีดำเนินการ <span class="required-mark">*</span></label>
+                                    <div class="method-radio-grid" role="radiogroup" aria-label="วิธีดำเนินการสืบสวนของชุดที่ {{ tNum }}">
+                                        {% for methodKey, methodLabel in investigationMethods %}
+                                            <label class="method-card{{ tMethod == methodKey ? ' is-selected' : '' }}" data-method-card="{{ methodKey }}">
+                                                <input
+                                                    type="radio"
+                                                    name="teams[{{ tIdx }}][investigation_method]"
+                                                    value="{{ methodKey }}"
+                                                    data-team-method
+                                                    {{ tMethod == methodKey ? 'checked' : '' }}
+                                                    {{ not canEdit ? 'disabled' : '' }}
+                                                >
+                                                <div>
+                                                    <span class="method-card-num">วิธีที่ {{ loop.index }}</span>
+                                                    <span class="method-card-title">{{ methodLabel }}</span>
+                                                </div>
+                                            </label>
+                                        {% endfor %}
+                                    </div>
+                                </div>
+
+                                {# Method 1 or 2 Conditional Panel #}
+                                <div class="conditional-panel" data-team-direct-panel hidden>
+                                    <h5 class="subsection-title" style="margin-top:0">รายละเอียดการดำเนินการ (ผู้มีอำนาจดำเนินการเอง / มอบหมายเจ้าหน้าที่)</h5>
+                                    <div class="intake-grid-2">
+                                        <div class="intake-field">
+                                            <label>วันที่เริ่มดำเนินการ <span class="required-mark">*</span></label>
+                                            <input
+                                                type="date"
+                                                name="teams[{{ tIdx }}][action_start_date]"
+                                                value="{{ team.action_start_date ?? '' }}"
+                                                data-team-start-date
+                                                {{ not canEdit ? 'disabled' : '' }}
+                                            >
+                                        </div>
+                                        <div class="intake-field wide">
+                                            <label>หมายเหตุ <span class="optional-tag">(ถ้ามี)</span></label>
+                                            <textarea
+                                                name="teams[{{ tIdx }}][action_remarks]"
+                                                rows="2"
+                                                data-team-remarks
+                                                placeholder="ระบุรายละเอียดการมอบหมายหรือข้อเท็จจริงประกอบการดำเนินการ (ถ้ามี)"
+                                                {{ not canEdit ? 'disabled' : '' }}
+                                            >{{ team.action_remarks ?? '' }}</textarea>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                {# Method 3 or 4 Conditional Panel #}
+                                <div class="conditional-panel" data-team-committee-panel hidden>
+                                    <h5 class="subsection-title" style="margin-top:0">รายละเอียดคำสั่งแต่งตั้งคณะกรรมการและกำหนดเวลา</h5>
+                                    <p class="muted" style="margin:-6px 0 14px;font-size:12.5px">
+                                        กติกาการนับวัน กทม.: หากวันประธานรับทราบคำสั่งตรงกับวันประชุมนัดแรกเริ่มนับวันรับทราบ หากต่างกันเริ่มวันถัดจากวันรับทราบ (วันเริ่มนับเป็นวันที่ 1) สามารถแก้ไขวันที่เริ่มนับและวันครบกำหนดได้
+                                    </p>
+                                    <div class="intake-grid-3">
+                                        <div class="intake-field">
+                                            <label>เลขที่คำสั่งแต่งตั้ง <span class="required-mark">*</span></label>
+                                            <input
+                                                type="text"
+                                                name="teams[{{ tIdx }}][order_number]"
+                                                value="{{ team.order_number ?? '' }}"
+                                                data-team-order-number
+                                                placeholder="เช่น คำสั่ง กทม. ที่ 123/2569"
+                                                {{ not canEdit ? 'disabled' : '' }}
+                                            >
+                                        </div>
+                                        <div class="intake-field">
+                                            <label>วันที่คำสั่งแต่งตั้ง <span class="required-mark">*</span></label>
+                                            <input
+                                                type="date"
+                                                name="teams[{{ tIdx }}][order_date]"
+                                                value="{{ team.order_date ?? '' }}"
+                                                data-team-order-date
+                                                {{ not canEdit ? 'disabled' : '' }}
+                                            >
+                                        </div>
+                                        <div class="intake-field">
+                                            <label>ระยะเวลาตามคำสั่ง (วัน)</label>
+                                            <input
+                                                type="number"
+                                                name="teams[{{ tIdx }}][duration_days]"
+                                                min="1"
+                                                max="365"
+                                                value="{{ team.duration_days ?: 30 }}"
+                                                data-team-duration
+                                                {{ not canEdit ? 'disabled' : '' }}
+                                            >
+                                            <span class="field-help">ค่าตั้งต้น 30 วัน แก้ไขได้ตามคำสั่ง</span>
+                                        </div>
+                                        <div class="intake-field">
+                                            <label>วันที่ประธานรับทราบคำสั่ง</label>
+                                            <input
+                                                type="date"
+                                                name="teams[{{ tIdx }}][chair_acknowledged_date]"
+                                                value="{{ team.chair_acknowledged_date ?? '' }}"
+                                                data-team-ack-date
+                                                {{ not canEdit ? 'disabled' : '' }}
+                                            >
+                                        </div>
+                                        <div class="intake-field">
+                                            <label>วันประชุมนัดแรก</label>
+                                            <input
+                                                type="date"
+                                                name="teams[{{ tIdx }}][first_meeting_date]"
+                                                value="{{ team.first_meeting_date ?? '' }}"
+                                                data-team-meeting-date
+                                                {{ not canEdit ? 'disabled' : '' }}
+                                            >
+                                        </div>
+                                        <div class="intake-field">
+                                            <label>วันที่เริ่มนับ</label>
+                                            <input
+                                                type="date"
+                                                name="teams[{{ tIdx }}][count_start_date]"
+                                                value="{{ team.count_start_date ?? '' }}"
+                                                data-team-count-start
+                                                {{ not canEdit ? 'disabled' : '' }}
+                                            >
+                                            <span class="field-help">เติมอัตโนมัติจากวันรับทราบหรือนัดแรก (แก้ไขได้)</span>
+                                        </div>
+                                        <div class="intake-field">
+                                            <div class="intake-label-row">
+                                                <label>วันครบกำหนด</label>
+                                                {% if canEdit %}
+                                                    <button type="button" class="link-btn" data-team-recalc-due>คำนวณอัตโนมัติ</button>
+                                                {% endif %}
+                                            </div>
+                                            <input
+                                                type="date"
+                                                name="teams[{{ tIdx }}][due_date]"
+                                                value="{{ team.due_date ?? '' }}"
+                                                data-team-due-date
+                                                {{ not canEdit ? 'disabled' : '' }}
+                                            >
+                                            <span class="field-help">คำนวณจากวันที่เริ่มนับ + ระยะเวลา (แก้ไขได้)</span>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                {# 5. ข้อมูลผู้ถูกกล่าวหาของชุดนี้ #}
+                                <div class="conditional-panel" data-team-suspects-panel>
+                                    <div class="intake-subcard-header" style="margin-bottom:10px;padding-bottom:8px;justify-content:space-between;flex-wrap:wrap">
+                                        <div>
+                                            <h5 class="intake-subcard-title">5. ข้อมูลผู้ถูกกล่าวหาของชุดนี้</h5>
+                                            <p class="intake-subcard-sub">เชื่อมโยงผู้ถูกกล่าวหาจากส่วนที่ 3 (ข้อมูลผู้ถูกกล่าวหาของสำนวน)</p>
+                                        </div>
+                                        <span class="pill workflow-neutral tabular" data-team-suspects-count>ยังไม่ทราบตัวผู้กระทำผิด</span>
+                                    </div>
+                                    <div data-team-suspects-sync></div>
+                                </div>
+
+                                {# 6. การรายงานผล (Result Reporting Modal) #}
+                                <div class="conditional-panel result-panel" data-team-result-panel>
+                                    <div class="intake-subcard-header" style="margin-bottom:10px;padding-bottom:8px;justify-content:space-between;flex-wrap:wrap;gap:10px">
+                                        <div>
+                                            <h5 class="intake-subcard-title">6. การรายงานผล</h5>
+                                            <p class="intake-subcard-sub">บันทึกผลการรายงานของผู้ดำเนินการ/คณะกรรมการ การพิจารณาของผู้สั่งแต่งตั้ง และผลรายคณะหรือบุคคล</p>
+                                        </div>
+                                        <button type="button" class="btn small secondary" data-open-result-modal>
+                                            {{ canEdit ? 'บันทึก / รายงานผลการสืบสวน' : 'ดูรายละเอียดผลการสืบสวน' }}
+                                        </button>
+                                    </div>
+                                    <div class="team-result-summary" data-team-result-summary></div>
+                                </div>
+
+                                {# 7. การขยายระยะเวลาดำเนินการ #}
+                                <div class="conditional-panel extensions-panel" data-extensions-section>
+                                    <div class="intake-subcard-header" style="margin-bottom:12px;padding-bottom:10px;justify-content:space-between;flex-wrap:wrap">
+                                        <div>
+                                            <h5 class="intake-subcard-title">7. การขยายระยะเวลาดำเนินการ</h5>
+                                            <p class="intake-subcard-sub">บันทึกการขออนุมัติขยายระยะเวลาของชุดนี้ได้หลายครั้ง ระบบคำนวณวันครบกำหนดใหม่อัตโนมัติและแก้ไขได้</p>
+                                        </div>
+                                        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                                            <span class="pill workflow-neutral tabular" data-extensions-count>ขยายแล้ว {{ tExtensions|length }} ครั้ง</span>
+                                            {% if canEdit %}
+                                                <button type="button" class="btn small secondary" data-add-extension>＋ เพิ่มการขยายระยะเวลา</button>
+                                            {% endif %}
+                                        </div>
+                                    </div>
+
+                                    <div class="extensions-list" data-extensions-list data-next-ext-index="{{ tExtensions|length }}">
+                                        {% for ext in tExtensions %}
+                                            {% set eIdx = loop.index0 %}
+                                            <div class="extension-row" data-extension-row="{{ eIdx }}">
+                                                <input type="hidden" name="teams[{{ tIdx }}][extensions][{{ eIdx }}][id]" value="{{ ext.id ?? '' }}">
+                                                <div class="extension-row-head">
+                                                    <strong class="tabular" data-ext-label>ขยายเวลาครั้งที่ {{ loop.index }}</strong>
+                                                    {% if canEdit %}
+                                                        <button type="button" class="btn small gray" data-remove-extension>ลบรายการขยายเวลา</button>
+                                                    {% endif %}
+                                                </div>
+                                                <div class="intake-grid-3">
+                                                    <div class="intake-field">
+                                                        <label>เลขที่หนังสือ/คำสั่งอนุมัติขยายเวลา <span class="required-mark">*</span></label>
+                                                        <input
+                                                            type="text"
+                                                            name="teams[{{ tIdx }}][extensions][{{ eIdx }}][approval_doc_number]"
+                                                            value="{{ ext.approval_doc_number ?? '' }}"
+                                                            data-ext-doc-number
+                                                            placeholder="เช่น ที่ กท 0402/..."
+                                                            {{ not canEdit ? 'disabled' : '' }}
+                                                        >
+                                                    </div>
+                                                    <div class="intake-field">
+                                                        <label>วันที่อนุมัติ <span class="required-mark">*</span></label>
+                                                        <input
+                                                            type="date"
+                                                            name="teams[{{ tIdx }}][extensions][{{ eIdx }}][approval_date]"
+                                                            value="{{ ext.approval_date ?? '' }}"
+                                                            data-ext-approval-date
+                                                            {{ not canEdit ? 'disabled' : '' }}
+                                                        >
+                                                    </div>
+                                                    <div class="intake-field">
+                                                        <label>จำนวนวันที่ขยายเพิ่ม (วัน) <span class="required-mark">*</span></label>
+                                                        <input
+                                                            type="number"
+                                                            name="teams[{{ tIdx }}][extensions][{{ eIdx }}][additional_days]"
+                                                            min="1"
+                                                            max="365"
+                                                            value="{{ ext.additional_days ?: '' }}"
+                                                            data-ext-days
+                                                            placeholder="เช่น 30 หรือ 15"
+                                                            {{ not canEdit ? 'disabled' : '' }}
+                                                        >
+                                                    </div>
+                                                    <div class="intake-field">
+                                                        <label>วันครบกำหนดใหม่</label>
+                                                        <input
+                                                            type="date"
+                                                            name="teams[{{ tIdx }}][extensions][{{ eIdx }}][new_due_date]"
+                                                            value="{{ ext.new_due_date ?? '' }}"
+                                                            data-ext-new-due
+                                                            {{ not canEdit ? 'disabled' : '' }}
+                                                        >
+                                                        <span class="field-help">คำนวณอัตโนมัติจากวันครบกำหนดก่อนหน้า + จำนวนวันที่ขยาย (แก้ไขได้)</span>
+                                                    </div>
+                                                    <div class="intake-field" style="grid-column:span 2">
+                                                        <label>เหตุผล</label>
+                                                        <textarea
+                                                            name="teams[{{ tIdx }}][extensions][{{ eIdx }}][reason]"
+                                                            rows="2"
+                                                            data-ext-reason
+                                                            placeholder="ระบุเหตุผลความจำเป็นในการขอขยายระยะเวลาดำเนินการ"
+                                                            {{ not canEdit ? 'disabled' : '' }}
+                                                        >{{ ext.reason ?? '' }}</textarea>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        {% endfor %}
+                                    </div>
+                                    <div class="muted extensions-empty" data-extensions-empty style="font-size:12.5px"{{ tExtensions|length > 0 ? ' hidden' : '' }}>
+                                        ยังไม่มีรายการขยายระยะเวลาสำหรับชุดสืบสวนนี้
+                                    </div>
+                                </div>
+                            </div>
+                        </article>
+                    {% endfor %}
+                </div>
+
+                {% if canEdit %}
+                    <div class="add-team-footer">
+                        <button type="button" class="btn secondary" data-add-team-footer>＋ เพิ่มชุดสืบสวน</button>
+                    </div>
+                {% endif %}
+
+                {# Template for dynamically adding a new Investigation Team Card #}
+                <template id="team-card-template">
+                    <article
+                        class="team-card"
+                        data-team-card="__TIDX__"
+                        data-team-key="team___TIDX__"
+                        data-assigned-suspects="[]"
+                        data-default-all-suspects="1"
+                        data-team-result="{{ emptyTeamResult|json_encode|e('html_attr') }}"
+                    >
+                        <input type="hidden" name="teams[__TIDX__][id]" value="">
+                        <input type="hidden" name="teams[__TIDX__][client_key]" value="team___TIDX__">
+                        <input type="hidden" name="teams[__TIDX__][target_suspect_keys_submitted]" value="1">
+                        <div data-team-result-inputs hidden></div>
+
+                        <div class="team-card-header">
+                            <div class="team-card-heading">
+                                <span class="title-accent" aria-hidden="true"></span>
+                                <h4 class="team-card-title" data-team-title>ชุดสืบสวน</h4>
+                            </div>
+                            <div class="team-card-header-right">
+                                <div class="team-summary-badges" data-team-summary>
+                                    <span class="pill workflow-neutral" data-team-result-badge>ยังไม่รายงานผล</span>
+                                    <span class="pill workflow-neutral tabular" data-team-total-days>รวม 30 วัน</span>
+                                    <span class="pill workflow-stage tabular" data-team-effective-due>ครบกำหนดล่าสุด: ยังไม่ระบุ</span>
+                                </div>
+                                <button type="button" class="btn small gray" data-remove-team>ลบชุดสืบสวน</button>
+                            </div>
+                        </div>
+
+                        <div class="team-card-body">
+                            <div class="intake-field" style="margin-bottom:16px">
+                                <label>1. นิยาม / ขอบเขตของชุด <span class="optional-tag">(ไม่บังคับ)</span></label>
+                                <input
+                                    type="text"
+                                    name="teams[__TIDX__][team_definition]"
+                                    maxlength="255"
+                                    value=""
+                                    data-team-definition
+                                    placeholder="เช่น สืบสวนประเด็นการจัดซื้อจัดจ้าง, สืบสวนเฉพาะกลุ่มข้าราชการสายปฏิบัติการ..."
+                                >
+                            </div>
+
+                            <div class="intake-grid-2" style="margin-bottom:16px">
+                                <div class="intake-field">
+                                    <label>2. ประเภทสำนวน <span class="required-mark">*</span></label>
+                                    <select name="teams[__TIDX__][dossier_type]" data-team-dossier-type required>
+                                        <option value="">-- เลือกประเภทสำนวน --</option>
+                                        {% for type in dossierTypes %}
+                                            <option value="{{ type }}">{{ loop.index }}. {{ type }}</option>
+                                        {% endfor %}
+                                    </select>
+                                </div>
+
+                                <div class="intake-field" data-team-dossier-type-other-wrap hidden>
+                                    <label>3. รายละเอียดประเภทสำนวนเพิ่มเติม <span class="required-mark">*</span></label>
+                                    <input
+                                        type="text"
+                                        name="teams[__TIDX__][dossier_type_other]"
+                                        data-team-dossier-type-other
+                                        value=""
+                                        placeholder="ระบุรายละเอียดประเภทสำนวนเพิ่มเติม (กรณีเลือก “กรณีอื่น”)"
+                                        disabled
+                                    >
+                                </div>
+                            </div>
+
+                            <div style="margin-bottom:14px">
+                                <label style="margin-bottom:8px">4. วิธีดำเนินการ <span class="required-mark">*</span></label>
+                                <div class="method-radio-grid" role="radiogroup">
+                                    {% for methodKey, methodLabel in investigationMethods %}
+                                        <label class="method-card{{ loop.first ? ' is-selected' : '' }}" data-method-card="{{ methodKey }}">
+                                            <input
+                                                type="radio"
+                                                name="teams[__TIDX__][investigation_method]"
+                                                value="{{ methodKey }}"
+                                                data-team-method
+                                                {{ loop.first ? 'checked' : '' }}
+                                            >
+                                            <div>
+                                                <span class="method-card-num">วิธีที่ {{ loop.index }}</span>
+                                                <span class="method-card-title">{{ methodLabel }}</span>
+                                            </div>
+                                        </label>
+                                    {% endfor %}
+                                </div>
+                            </div>
+
+                            <div class="conditional-panel" data-team-direct-panel hidden>
+                                <h5 class="subsection-title" style="margin-top:0">รายละเอียดการดำเนินการ (ผู้มีอำนาจดำเนินการเอง / มอบหมายเจ้าหน้าที่)</h5>
+                                <div class="intake-grid-2">
+                                    <div class="intake-field">
+                                        <label>วันที่เริ่มดำเนินการ <span class="required-mark">*</span></label>
+                                        <input type="date" name="teams[__TIDX__][action_start_date]" data-team-start-date>
+                                    </div>
+                                    <div class="intake-field wide">
+                                        <label>หมายเหตุ <span class="optional-tag">(ถ้ามี)</span></label>
+                                        <textarea name="teams[__TIDX__][action_remarks]" rows="2" data-team-remarks placeholder="ระบุรายละเอียดการมอบหมายหรือข้อเท็จจริงประกอบการดำเนินการ (ถ้ามี)"></textarea>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="conditional-panel" data-team-committee-panel hidden>
+                                <h5 class="subsection-title" style="margin-top:0">รายละเอียดคำสั่งแต่งตั้งคณะกรรมการและกำหนดเวลา</h5>
+                                <p class="muted" style="margin:-6px 0 14px;font-size:12.5px">
+                                    กติกาการนับวัน กทม.: หากวันประธานรับทราบคำสั่งตรงกับวันประชุมนัดแรกเริ่มนับวันรับทราบ หากต่างกันเริ่มวันถัดจากวันรับทราบ (วันเริ่มนับเป็นวันที่ 1) สามารถแก้ไขวันที่เริ่มนับและวันครบกำหนดได้
+                                </p>
+                                <div class="intake-grid-3">
+                                    <div class="intake-field">
+                                        <label>เลขที่คำสั่งแต่งตั้ง <span class="required-mark">*</span></label>
+                                        <input type="text" name="teams[__TIDX__][order_number]" data-team-order-number placeholder="เช่น คำสั่ง กทม. ที่ 123/2569">
+                                    </div>
+                                    <div class="intake-field">
+                                        <label>วันที่คำสั่งแต่งตั้ง <span class="required-mark">*</span></label>
+                                        <input type="date" name="teams[__TIDX__][order_date]" data-team-order-date>
+                                    </div>
+                                    <div class="intake-field">
+                                        <label>ระยะเวลาตามคำสั่ง (วัน)</label>
+                                        <input type="number" name="teams[__TIDX__][duration_days]" min="1" max="365" value="30" data-team-duration>
+                                        <span class="field-help">ค่าตั้งต้น 30 วัน แก้ไขได้ตามคำสั่ง</span>
+                                    </div>
+                                    <div class="intake-field">
+                                        <label>วันที่ประธานรับทราบคำสั่ง</label>
+                                        <input type="date" name="teams[__TIDX__][chair_acknowledged_date]" data-team-ack-date>
+                                    </div>
+                                    <div class="intake-field">
+                                        <label>วันประชุมนัดแรก</label>
+                                        <input type="date" name="teams[__TIDX__][first_meeting_date]" data-team-meeting-date>
+                                    </div>
+                                    <div class="intake-field">
+                                        <label>วันที่เริ่มนับ</label>
+                                        <input type="date" name="teams[__TIDX__][count_start_date]" data-team-count-start>
+                                        <span class="field-help">เติมอัตโนมัติจากวันรับทราบหรือนัดแรก (แก้ไขได้)</span>
+                                    </div>
+                                    <div class="intake-field">
+                                        <div class="intake-label-row">
+                                            <label>วันครบกำหนด</label>
+                                            <button type="button" class="link-btn" data-team-recalc-due>คำนวณอัตโนมัติ</button>
+                                        </div>
+                                        <input type="date" name="teams[__TIDX__][due_date]" data-team-due-date>
+                                        <span class="field-help">คำนวณจากวันที่เริ่มนับ + ระยะเวลา (แก้ไขได้)</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="conditional-panel" data-team-suspects-panel>
+                                <div class="intake-subcard-header" style="margin-bottom:10px;padding-bottom:8px;justify-content:space-between;flex-wrap:wrap">
+                                    <div>
+                                        <h5 class="intake-subcard-title">5. ข้อมูลผู้ถูกกล่าวหาของชุดนี้</h5>
+                                        <p class="intake-subcard-sub">เชื่อมโยงผู้ถูกกล่าวหาจากส่วนที่ 3 (ข้อมูลผู้ถูกกล่าวหาของสำนวน)</p>
+                                    </div>
+                                    <span class="pill workflow-neutral tabular" data-team-suspects-count>ยังไม่ทราบตัวผู้กระทำผิด</span>
+                                </div>
+                                <div data-team-suspects-sync></div>
+                            </div>
+
+                            <div class="conditional-panel result-panel" data-team-result-panel>
+                                <div class="intake-subcard-header" style="margin-bottom:10px;padding-bottom:8px;justify-content:space-between;flex-wrap:wrap;gap:10px">
+                                    <div>
+                                        <h5 class="intake-subcard-title">6. การรายงานผล</h5>
+                                        <p class="intake-subcard-sub">บันทึกผลการรายงานของผู้ดำเนินการ/คณะกรรมการ การพิจารณาของผู้สั่งแต่งตั้ง และผลรายคณะหรือบุคคล</p>
+                                    </div>
+                                    <button type="button" class="btn small secondary" data-open-result-modal>บันทึก / รายงานผลการสืบสวน</button>
+                                </div>
+                                <div class="team-result-summary" data-team-result-summary></div>
+                            </div>
+
+                            <div class="conditional-panel extensions-panel" data-extensions-section>
+                                <div class="intake-subcard-header" style="margin-bottom:12px;padding-bottom:10px;justify-content:space-between;flex-wrap:wrap">
+                                    <div>
+                                        <h5 class="intake-subcard-title">7. การขยายระยะเวลาดำเนินการ</h5>
+                                        <p class="intake-subcard-sub">บันทึกการขออนุมัติขยายระยะเวลาของชุดนี้ได้หลายครั้ง ระบบคำนวณวันครบกำหนดใหม่อัตโนมัติและแก้ไขได้</p>
+                                    </div>
+                                    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                                        <span class="pill workflow-neutral tabular" data-extensions-count>ขยายแล้ว 0 ครั้ง</span>
+                                        <button type="button" class="btn small secondary" data-add-extension>＋ เพิ่มการขยายระยะเวลา</button>
+                                    </div>
+                                </div>
+                                <div class="extensions-list" data-extensions-list data-next-ext-index="0"></div>
+                                <div class="muted extensions-empty" data-extensions-empty style="font-size:12.5px">
+                                    ยังไม่มีรายการขยายระยะเวลาสำหรับชุดสืบสวนนี้
+                                </div>
+                            </div>
+                        </div>
+                    </article>
+                </template>
+
+                {# Template for dynamically adding a Time Extension inside a Team Card #}
+                <template id="extension-row-template">
+                    <div class="extension-row" data-extension-row="__EIDX__">
+                        <input type="hidden" name="teams[__TIDX__][extensions][__EIDX__][id]" value="">
+                        <div class="extension-row-head">
+                            <strong class="tabular" data-ext-label>ขยายเวลาครั้งที่ 1</strong>
+                            <button type="button" class="btn small gray" data-remove-extension>ลบรายการขยายเวลา</button>
+                        </div>
+                        <div class="intake-grid-3">
+                            <div class="intake-field">
+                                <label>เลขที่หนังสือ/คำสั่งอนุมัติขยายเวลา <span class="required-mark">*</span></label>
+                                <input type="text" name="teams[__TIDX__][extensions][__EIDX__][approval_doc_number]" data-ext-doc-number placeholder="เช่น ที่ กท 0402/...">
+                            </div>
+                            <div class="intake-field">
+                                <label>วันที่อนุมัติ <span class="required-mark">*</span></label>
+                                <input type="date" name="teams[__TIDX__][extensions][__EIDX__][approval_date]" data-ext-approval-date>
+                            </div>
+                            <div class="intake-field">
+                                <label>จำนวนวันที่ขยายเพิ่ม (วัน) <span class="required-mark">*</span></label>
+                                <input type="number" name="teams[__TIDX__][extensions][__EIDX__][additional_days]" min="1" max="365" data-ext-days placeholder="เช่น 30 หรือ 15">
+                            </div>
+                            <div class="intake-field">
+                                <label>วันครบกำหนดใหม่</label>
+                                <input type="date" name="teams[__TIDX__][extensions][__EIDX__][new_due_date]" data-ext-new-due>
+                                <span class="field-help">คำนวณอัตโนมัติจากวันครบกำหนดก่อนหน้า + จำนวนวันที่ขยาย (แก้ไขได้)</span>
+                            </div>
+                            <div class="intake-field" style="grid-column:span 2">
+                                <label>เหตุผล</label>
+                                <textarea name="teams[__TIDX__][extensions][__EIDX__][reason]" rows="2" data-ext-reason placeholder="ระบุเหตุผลความจำเป็นในการขอขยายระยะเวลาดำเนินการ"></textarea>
+                            </div>
+                        </div>
+                    </div>
+                </template>
+            </div>
+
+            {# Option B: Skip Investigation Panel #}
+            <div id="action-skip-panel" class="intake-subcard"{{ currentActionType == 'skip' ? '' : ' hidden' }}>
+                <div class="intake-subcard-header">
+                    <div>
+                        <h3 class="intake-subcard-title">เหตุผลตามระเบียบที่ไม่ต้องดำเนินการสืบสวน</h3>
+                        <p class="intake-subcard-sub">ระบุประเภทเหตุผลตามระเบียบ รายละเอียดประกอบ และเอกสารอ้างอิงเพื่อเป็นหลักฐานในสำนวน</p>
+                    </div>
+                </div>
+                <div class="intake-grid-2">
+                    <div class="intake-field">
+                        <label for="inv-skip-category">ประเภทเหตุผลตามระเบียบ <span class="required-mark">*</span></label>
+                        <select id="inv-skip-category" name="skip_reason_category" {{ not canEdit ? 'disabled' : '' }}>
+                            <option value="">-- เลือกประเภทเหตุผลตามระเบียบ --</option>
+                            {% for reason in skipReasons %}
+                                <option value="{{ reason }}" {{ (dossier.skip_reason_category ?? '') == reason ? 'selected' : '' }}>{{ reason }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="intake-field">
+                        <label for="inv-skip-ref-doc">เอกสารอ้างอิง <span class="optional-tag">(เลขที่คำพิพากษา / มติ / หนังสือ)</span></label>
+                        <input
+                            id="inv-skip-ref-doc"
+                            type="text"
+                            name="skip_reference_doc"
+                            value="{{ dossier.skip_reference_doc ?? '' }}"
+                            placeholder="เช่น คำพิพากษาศาลอาญาคดีทุจริตฯ เลขคดีแดงที่ ... หรือ มติ ป.ป.ช. ที่ ..."
+                            {{ not canEdit ? 'disabled' : '' }}
+                        >
+                    </div>
+                    <div class="intake-field wide">
+                        <label for="inv-skip-detail">รายละเอียดประกอบเหตุผล / เอกสารอ้างอิง <span class="required-mark">*</span></label>
+                        <textarea
+                            id="inv-skip-detail"
+                            name="skip_reason_detail"
+                            rows="3"
+                            placeholder="ระบุข้อเท็จจริงและเหตุผลตามระเบียบที่เข้าข้อยกเว้นไม่ต้องดำเนินการสืบสวนข้อเท็จจริง"
+                            {{ not canEdit ? 'disabled' : '' }}
+                        >{{ dossier.skip_reason_detail ?? '' }}</textarea>
+                    </div>
+                </div>
+                <div class="prerequisite-gate is-clear" style="margin-top:14px">
+                    <span><strong>สิทธิ์ส่งต่อเมนู 3 (สำนวนสอบสวน):</strong> สำนวนที่ระบุเหตุผลตามระเบียบครบถ้วนสามารถส่งต่อเข้าสู่ชั้นสอบสวนได้ทันที</span>
+                    <span class="pill workflow-clear">ผ่านเงื่อนไขส่งต่อเมนู 3</span>
+                </div>
+            </div>
+        </section>
+
+        {# =====================================================
+           Section 3: ข้อมูลผู้ถูกกล่าวหา (Dossier Suspect Registry Box)
+           ===================================================== #}
+        <section class="card" id="section-3-suspects" aria-labelledby="section-3-title">
+            <div class="card-header">
+                <div>
+                    <h2 id="section-3-title" class="section-title">
+                        <span class="intake-section-badge">ส่วนที่ 3</span>
+                        ข้อมูลผู้ถูกกล่าวหา
+                    </h2>
+                    <p class="card-subtitle">ทะเบียนรายชื่อผู้ถูกกล่าวหาหลักของสำนวนนี้ รายชื่อที่เพิ่มหรือแก้ไขจะซิงก์ไปยังชุดสืบสวน (ส่วนที่ 2) และหน้าต่างรายงานผลโดยอัตโนมัติ</p>
+                </div>
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                    <span id="suspect-mode-pill" class="pill {{ initialSuspects|length > 0 ? 'workflow-clear' : 'workflow-neutral' }} tabular">
+                        {{ initialSuspects|length > 0 ? ('ทราบตัวผู้กระทำผิด (' ~ initialSuspects|length ~ ' ราย)') : 'ยังไม่ทราบตัวผู้กระทำผิด' }}
+                    </span>
+                    {% if canEdit %}
+                        <button type="button" class="btn small secondary" id="add-suspect-btn">＋ เพิ่มผู้ถูกกล่าวหา</button>
+                    {% endif %}
+                </div>
+            </div>
+
+            {# Empty State when 0 suspects #}
+            <div id="suspects-empty-state" class="suspect-empty-box"{{ initialSuspects|length > 0 ? ' hidden' : '' }}>
+                <div>
+                    <strong class="suspect-empty-title">ยังไม่ทราบตัวผู้กระทำผิด</strong>
+                    <p class="muted" style="margin:4px 0 0;font-size:13px">
+                        หากยังไม่ทราบตัวผู้กระทำผิดสามารถบันทึกสำนวนได้ทันที หรือกดปุ่มด้านข้างเพื่อเพิ่มรายชื่อผู้ถูกกล่าวหาเข้าสู่ทะเบียนของสำนวนนี้
+                    </p>
+                </div>
+                {% if canEdit %}
+                    <button type="button" class="btn secondary" data-add-suspect-empty>＋ เพิ่มผู้ถูกกล่าวหา</button>
+                {% endif %}
+            </div>
+
+            <div id="suspects-list" class="repeatable-list" data-next-index="{{ initialSuspects|length }}">
+                {% for s in initialSuspects %}
+                    {% set rowIndex = loop.index0 %}
+                    {% set clientKey = s.id ? ('id_' ~ s.id) : (s.client_key ?? ('row_' ~ rowIndex)) %}
+                    {% set pVal = s.personnel_type ?? '' %}
+                    {% set stVal = s.current_status ?? '' %}
+                    {% set isOtherPersonnel = pVal in otherPersonnelTypes %}
+                    {% set isOtherStatus = stVal == otherStatusValue %}
+                    <div class="repeatable-item" data-suspect-row="{{ rowIndex }}" data-client-key="{{ clientKey }}">
+                        <input type="hidden" name="suspects[{{ rowIndex }}][id]" value="{{ s.id ?? '' }}">
+                        <input type="hidden" name="suspects[{{ rowIndex }}][client_key]" value="{{ clientKey }}">
+                        <div class="repeatable-item-head">
+                            <h4 class="repeatable-item-title">
+                                <span class="title-accent" aria-hidden="true"></span>
+                                <span data-suspect-label>ผู้ถูกกล่าวหารายที่ {{ loop.index }}</span>
+                            </h4>
+                            {% if canEdit %}
+                                <button type="button" class="btn small gray" data-remove-suspect>ลบรายชื่อ</button>
+                            {% endif %}
+                        </div>
+                        <div class="intake-grid-3">
+                            <div class="intake-field">
+                                <label>ชื่อสมมติผู้กระทำผิด <span class="required-mark">*</span></label>
+                                <input
+                                    type="text"
+                                    name="suspects[{{ rowIndex }}][alias_name]"
+                                    data-suspect-alias
+                                    value="{{ s.alias_name ?? '' }}"
+                                    placeholder="เช่น นาย ก. หรือ ผู้ถูกกล่าวหาที่ 1"
+                                    required
+                                    {{ not canEdit ? 'disabled' : '' }}
+                                >
+                            </div>
+                            <div class="intake-field">
+                                <label>ประเภทข้าราชการหรือบุคลากร <span class="required-mark">*</span></label>
+                                <select
+                                    name="suspects[{{ rowIndex }}][personnel_type]"
+                                    data-suspect-personnel
+                                    required
+                                    {{ not canEdit ? 'disabled' : '' }}
+                                >
+                                    <option value="">-- เลือกประเภทข้าราชการหรือบุคลากร --</option>
+                                    {% if pVal and pVal not in personnelTypes %}
+                                        <option value="{{ pVal }}" selected>{{ pVal }}</option>
+                                    {% endif %}
+                                    {% for standalone in personnelStandalone %}
+                                        <option value="{{ standalone }}" {{ pVal == standalone ? 'selected' : '' }}>{{ standalone }}</option>
+                                    {% endfor %}
+                                    {% for groupLabel, groupItems in personnelGroups %}
+                                        <optgroup label="{{ groupLabel }}">
+                                            {% for itemOpt in groupItems %}
+                                                <option value="{{ itemOpt }}" {{ pVal == itemOpt ? 'selected' : '' }}>{{ itemOpt }}</option>
+                                            {% endfor %}
+                                        </optgroup>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div class="intake-field">
+                                <label>สถานภาพปัจจุบัน <span class="required-mark">*</span></label>
+                                <select
+                                    name="suspects[{{ rowIndex }}][current_status]"
+                                    data-suspect-status
+                                    required
+                                    {{ not canEdit ? 'disabled' : '' }}
+                                >
+                                    <option value="">-- เลือกสถานภาพปัจจุบัน --</option>
+                                    {% if stVal and stVal not in suspectStatuses %}
+                                        <option value="{{ stVal }}" selected>{{ stVal }}</option>
+                                    {% endif %}
+                                    {% for st in suspectStatuses %}
+                                        <option value="{{ st }}" {{ stVal == st ? 'selected' : '' }}>{{ st }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+
+                            <div class="wide conditional-other-personnel" data-other-personnel-wrap{{ isOtherPersonnel ? '' : ' hidden' }}>
+                                <div class="intake-grid-2">
+                                    <div class="intake-field">
+                                        <label>ระบุประเภทข้าราชการ/บุคลากร <span class="required-mark">*</span></label>
+                                        <input
+                                            type="text"
+                                            name="suspects[{{ rowIndex }}][other_personnel_type]"
+                                            data-suspect-other-personnel
+                                            value="{{ s.other_personnel_type ?? '' }}"
+                                            placeholder="ระบุประเภทข้าราชการหรือบุคลากรให้ชัดเจน"
+                                            {{ (not canEdit or not isOtherPersonnel) ? 'disabled' : '' }}
+                                        >
+                                    </div>
+                                    <div class="intake-field">
+                                        <label>หน่วยงานต้นสังกัด <span class="optional-tag">(ถ้าทราบ)</span></label>
+                                        <input
+                                            type="text"
+                                            name="suspects[{{ rowIndex }}][other_agency_name]"
+                                            data-suspect-other-agency
+                                            value="{{ s.other_agency_name ?? '' }}"
+                                            placeholder="ระบุชื่อหน่วยงานต้นสังกัด (ถ้าทราบ)"
+                                            {{ (not canEdit or not isOtherPersonnel) ? 'disabled' : '' }}
+                                        >
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="wide notice warn status-other-notice" data-status-other-alert role="status"{{ isOtherStatus ? '' : ' hidden' }}>
+                                กรุณาระบุรายละเอียดสถานภาพปัจจุบันเพิ่มเติมในช่องหมายเหตุด้านล่าง
+                            </div>
+
+                            <div class="intake-field wide">
+                                <label>
+                                    หมายเหตุ
+                                    <span class="optional-tag" data-remarks-optional{{ isOtherStatus ? ' hidden' : '' }}>(ถ้ามี)</span>
+                                    <span class="required-mark" data-remarks-required{{ isOtherStatus ? '' : ' hidden' }}>*</span>
+                                </label>
+                                <textarea
+                                    name="suspects[{{ rowIndex }}][remarks]"
+                                    data-suspect-remarks
+                                    rows="2"
+                                    class="{{ isOtherStatus ? 'is-attention' : '' }}"
+                                    placeholder="ระบุข้อมูลประกอบเพิ่มเติม เช่น รายละเอียดสถานภาพปัจจุบัน หน่วยงานที่สังกัดขณะเกิดเหตุ หรือข้อมูลคำสั่งโอนย้าย"
+                                    {{ isOtherStatus ? 'required' : '' }}
+                                    {{ not canEdit ? 'disabled' : '' }}
+                                >{{ s.remarks ?? '' }}</textarea>
+                            </div>
+                        </div>
+                    </div>
+                {% endfor %}
+            </div>
+
+            <template id="suspect-row-template">
+                <div class="repeatable-item" data-suspect-row="__INDEX__" data-client-key="row___INDEX__">
+                    <input type="hidden" name="suspects[__INDEX__][id]" value="">
+                    <input type="hidden" name="suspects[__INDEX__][client_key]" value="row___INDEX__">
+                    <div class="repeatable-item-head">
+                        <h4 class="repeatable-item-title">
+                            <span class="title-accent" aria-hidden="true"></span>
+                            <span data-suspect-label>ผู้ถูกกล่าวหา</span>
+                        </h4>
+                        <button type="button" class="btn small gray" data-remove-suspect>ลบรายชื่อ</button>
+                    </div>
+                    <div class="intake-grid-3">
+                        <div class="intake-field">
+                            <label>ชื่อสมมติผู้กระทำผิด <span class="required-mark">*</span></label>
+                            <input
+                                type="text"
+                                name="suspects[__INDEX__][alias_name]"
+                                data-suspect-alias
+                                placeholder="เช่น นาย ก. หรือ ผู้ถูกกล่าวหาที่ 1"
+                                required
+                            >
+                        </div>
+                        <div class="intake-field">
+                            <label>ประเภทข้าราชการหรือบุคลากร <span class="required-mark">*</span></label>
+                            <select name="suspects[__INDEX__][personnel_type]" data-suspect-personnel required>
+                                <option value="">-- เลือกประเภทข้าราชการหรือบุคลากร --</option>
+                                {% for standalone in personnelStandalone %}
+                                    <option value="{{ standalone }}">{{ standalone }}</option>
+                                {% endfor %}
+                                {% for groupLabel, groupItems in personnelGroups %}
+                                    <optgroup label="{{ groupLabel }}">
+                                        {% for itemOpt in groupItems %}
+                                            <option value="{{ itemOpt }}">{{ itemOpt }}</option>
+                                        {% endfor %}
+                                    </optgroup>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="intake-field">
+                            <label>สถานภาพปัจจุบัน <span class="required-mark">*</span></label>
+                            <select name="suspects[__INDEX__][current_status]" data-suspect-status required>
+                                <option value="">-- เลือกสถานภาพปัจจุบัน --</option>
+                                {% for st in suspectStatuses %}
+                                    <option value="{{ st }}">{{ st }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+
+                        <div class="wide conditional-other-personnel" data-other-personnel-wrap hidden>
+                            <div class="intake-grid-2">
+                                <div class="intake-field">
+                                    <label>ระบุประเภทข้าราชการ/บุคลากร <span class="required-mark">*</span></label>
+                                    <input
+                                        type="text"
+                                        name="suspects[__INDEX__][other_personnel_type]"
+                                        data-suspect-other-personnel
+                                        placeholder="ระบุประเภทข้าราชการหรือบุคลากรให้ชัดเจน"
+                                        disabled
+                                    >
+                                </div>
+                                <div class="intake-field">
+                                    <label>หน่วยงานต้นสังกัด <span class="optional-tag">(ถ้าทราบ)</span></label>
+                                    <input
+                                        type="text"
+                                        name="suspects[__INDEX__][other_agency_name]"
+                                        data-suspect-other-agency
+                                        placeholder="ระบุชื่อหน่วยงานต้นสังกัด (ถ้าทราบ)"
+                                        disabled
+                                    >
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="wide notice warn status-other-notice" data-status-other-alert role="status" hidden>
+                            กรุณาระบุรายละเอียดสถานภาพปัจจุบันเพิ่มเติมในช่องหมายเหตุด้านล่าง
+                        </div>
+
+                        <div class="intake-field wide">
+                            <label>
+                                หมายเหตุ
+                                <span class="optional-tag" data-remarks-optional>(ถ้ามี)</span>
+                                <span class="required-mark" data-remarks-required hidden>*</span>
+                            </label>
+                            <textarea
+                                name="suspects[__INDEX__][remarks]"
+                                data-suspect-remarks
+                                rows="2"
+                                placeholder="ระบุข้อมูลประกอบเพิ่มเติม เช่น รายละเอียดสถานภาพปัจจุบัน หน่วยงานที่สังกัดขณะเกิดเหตุ หรือข้อมูลคำสั่งโอนย้าย"
+                            ></textarea>
+                        </div>
+                    </div>
+                </div>
+            </template>
+        </section>
+
+        {% if canEdit %}
+            <section class="card intake-actions-bar">
+                <span class="save-help">ระบบจะตรวจสอบเฉพาะข้อมูลในส่วนที่เปิดใช้งาน และบันทึกประวัติการดำเนินการ (ส่วนที่ 4) โดยอัตโนมัติ</span>
+                <div class="actions" style="margin-top:0">
+                    <a class="btn gray" href="{{ path('investigation_index') }}">ยกเลิก</a>
+                    <button type="submit" class="btn green" id="inv-submit-btn">
+                        {{ isEdit ? 'บันทึกการแก้ไขสำนวนสืบสวน' : 'บันทึกและสร้างสำนวนสืบสวน' }}
+                    </button>
+                </div>
+            </section>
+        {% endif %}
+    </form>
+
+    {# =====================================================
+       Section 4: ประวัติการดำเนินการ (Immutable Audit Trail / Activity Timeline)
+       ===================================================== #}
+    <section class="card" id="section-4-audit-trail" aria-labelledby="section-4-title" style="margin-top:18px">
+        <div class="card-header">
+            <div>
+                <h2 id="section-4-title" class="section-title">
+                    <span class="intake-section-badge">ส่วนที่ 4</span>
+                    ประวัติการดำเนินการ
+                </h2>
+                <p class="card-subtitle">
+                    บันทึกเหตุการณ์สำคัญตามลำดับเวลาอย่างถาวร (สร้างสำนวนสืบสวน · ข้อมูลผู้ถูกกล่าวหา · วิธีดำเนินการและชุดสืบสวน · การขยายระยะเวลา · การรายงานผลการสืบสวน)
+                </p>
+            </div>
+            <span class="pill workflow-neutral tabular">
+                {{ activity_logs|length }} รายการ
+            </span>
+        </div>
+
+        {% if activity_logs|length > 0 %}
+            <ol class="audit-timeline" aria-label="ลำดับเหตุการณ์ประวัติการดำเนินการ">
+                {% for log in activity_logs %}
+                    {% set tone = log.event_type == 'dossier_created' ? 'created' : (log.event_type == 'suspect_updated' ? 'suspect' : (log.event_type == 'result_reported' ? 'result' : (log.event_type == 'extension_updated' ? 'extension' : 'action'))) %}
+                    <li class="timeline-item tone-{{ tone }}" data-event-type="{{ log.event_type }}">
+                        <span class="timeline-dot" aria-hidden="true"></span>
+                        <div class="timeline-card">
+                            <div class="timeline-head">
+                                <span class="timeline-badge tone-{{ tone }}">{{ log.event_label }}</span>
+                                <div class="timeline-meta">
+                                    <time class="tabular">{{ log.timestamp_display }}</time>
+                                    <span class="timeline-sep" aria-hidden="true">·</span>
+                                    <span class="timeline-actor">ผู้ดำเนินการ: <strong>{{ log.actor_name }}</strong></span>
+                                </div>
+                            </div>
+                            <p class="timeline-desc">{{ log.description }}</p>
+                        </div>
+                    </li>
+                {% endfor %}
+            </ol>
+        {% else %}
+            <div class="empty-history-state" id="audit-empty-state">
+                ยังไม่มีประวัติการดำเนินการ
+            </div>
+        {% endif %}
+    </section>
+
+    {# =====================================================
+       Result Reporting Modal (บันทึก / รายงานผลการสืบสวน)
+       ===================================================== #}
+    <div
+        id="result-report-modal"
+        class="modal-backdrop"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="result-modal-title"
+        hidden
+    >
+        <div class="modal-dialog modal-dialog-wide" role="document">
+            <div class="modal-header">
+                <div>
+                    <h2 id="result-modal-title" class="section-title" style="margin:0">
+                        <span class="title-accent" aria-hidden="true"></span>
+                        บันทึก / รายงานผลการสืบสวน
+                    </h2>
+                    <div class="muted" style="font-size:12.5px;margin-top:3px">กรอกผลการพิจารณาสำนวนสืบสวน และผลรายคณะหรือบุคคลสำหรับชุดสืบสวนนี้</div>
+                </div>
+                <div style="display:flex;align-items:center;gap:10px">
+                    <span id="result-modal-team-badge" class="pill workflow-stage"></span>
+                    <button type="button" class="modal-close-btn" data-close-result-modal aria-label="ปิดหน้าต่าง">×</button>
+                </div>
+            </div>
+
+            <div class="modal-body" id="result-modal-body">
+                <div id="result-modal-validation" class="notice danger" role="alert" hidden></div>
+
+                {# ส่วนที่ 1: ผลการพิจารณาสำนวนสืบสวน #}
+                <section class="modal-section">
+                    <h3 class="modal-section-title">
+                        <span class="intake-section-badge">ส่วนที่ 1</span>
+                        ผลการพิจารณาสำนวนสืบสวน
+                    </h3>
+
+                    {# 1.1 การรายงานผลของผู้ดำเนินการ/คณะกรรมการ #}
+                    <div class="rm-subbox">
+                        <h4 class="rm-subbox-title">1.1 การรายงานผลของผู้ดำเนินการ/คณะกรรมการ</h4>
+                        <div class="intake-grid-2">
+                            <div class="intake-field">
+                                <label for="rm-report-doc-no">1.1.1 เลขที่หนังสือรายงานผล</label>
+                                <input id="rm-report-doc-no" type="text" placeholder="เช่น ที่ กท 0402/..." {{ not canEdit ? 'disabled' : '' }}>
+                            </div>
+                            <div class="intake-field">
+                                <label for="rm-report-doc-date">1.1.2 วันที่หนังสือ</label>
+                                <input id="rm-report-doc-date" type="date" {{ not canEdit ? 'disabled' : '' }}>
+                            </div>
+                        </div>
+
+                        <div class="intake-field" style="margin-top:14px">
+                            <label>1.1.3 ผลการสืบสวน</label>
+                            <div class="rm-radio-row" role="radiogroup" aria-label="1.1.3 ผลการสืบสวน">
+                                {% for optVal, optLabel in resultReportOutcomes %}
+                                    <label class="rm-radio-pill">
+                                        <input type="radio" name="rm_report_outcome" value="{{ optVal }}" {{ not canEdit ? 'disabled' : '' }}>
+                                        <span>{{ optLabel }}</span>
+                                    </label>
+                                {% endfor %}
+                                {% if canEdit %}
+                                    <button type="button" class="link-btn" id="rm-clear-outcome" style="margin-left:auto">ล้างการเลือก</button>
+                                {% endif %}
+                            </div>
+                        </div>
+
+                        {# Conditional 1.1.3 -> อื่นๆ (โปรดระบุ) #}
+                        <div id="rm-report-outcome-other-wrap" class="intake-field rm-conditional-box" hidden>
+                            <label for="rm-report-outcome-other">โปรดระบุรายละเอียดผลการสืบสวน <span class="required-mark">*</span></label>
+                            <input id="rm-report-outcome-other" type="text" placeholder="ระบุรายละเอียดผลการสืบสวนอื่นๆ" {{ not canEdit ? 'disabled' : '' }}>
+                        </div>
+
+                        {# Conditional 1.3.1 -> มีมูล -> ร้ายแรง / ไม่ร้ายแรง #}
+                        <div id="rm-report-severity-wrap" class="intake-field rm-conditional-box" hidden>
+                            <label>1.3.1 ระดับความร้ายแรง (กรณีมีมูล) <span class="required-mark">*</span></label>
+                            <div class="rm-radio-row" role="radiogroup" aria-label="1.3.1 ระดับความร้ายแรง">
+                                {% for sevVal, sevLabel in resultSeverities %}
+                                    <label class="rm-radio-pill">
+                                        <input type="radio" name="rm_report_severity" value="{{ sevVal }}" {{ not canEdit ? 'disabled' : '' }}>
+                                        <span>{{ sevLabel }}</span>
+                                    </label>
+                                {% endfor %}
+                            </div>
+                        </div>
+                    </div>
+
+                    {# 1.2 การพิจารณาของผู้สั่งแต่งตั้ง #}
+                    <div class="rm-subbox" style="margin-bottom:0">
+                        <h4 class="rm-subbox-title">1.2 การพิจารณาของผู้สั่งแต่งตั้ง</h4>
+                        <div class="intake-grid-2">
+                            <div class="intake-field">
+                                <label for="rm-sub-doc-no">1.2.1 เลขที่หนังสือเสนอผู้มีอำนาจ</label>
+                                <input id="rm-sub-doc-no" type="text" placeholder="เช่น ที่ กท 0402/..." {{ not canEdit ? 'disabled' : '' }}>
+                            </div>
+                            <div class="intake-field">
+                                <label for="rm-sub-doc-date">1.2.2 วันที่หนังสือ</label>
+                                <input id="rm-sub-doc-date" type="date" {{ not canEdit ? 'disabled' : '' }}>
+                            </div>
+                            <div class="intake-field">
+                                <label for="rm-dir-doc-no">1.2.3 เลขที่หนังสือหรือคำสั่ง</label>
+                                <input id="rm-dir-doc-no" type="text" placeholder="เช่น คำสั่ง กทม. ที่ ..." {{ not canEdit ? 'disabled' : '' }}>
+                            </div>
+                            <div class="intake-field">
+                                <label for="rm-dir-date">1.2.4 วันที่สั่งการ</label>
+                                <input id="rm-dir-date" type="date" {{ not canEdit ? 'disabled' : '' }}>
+                            </div>
+                        </div>
+
+                        <div class="intake-field" style="margin-top:14px">
+                            <label>1.2.5 ผลการพิจารณาของผู้สั่งแต่งตั้ง</label>
+                            <div class="rm-radio-row" role="radiogroup" aria-label="1.2.5 ผลการพิจารณาของผู้สั่งแต่งตั้ง">
+                                {% for cmdVal, cmdLabel in commanderDecisionsPart1 %}
+                                    <label class="rm-radio-pill">
+                                        <input type="radio" name="rm_commander_decision" value="{{ cmdVal }}" {{ not canEdit ? 'disabled' : '' }}>
+                                        <span>{{ cmdLabel }}</span>
+                                    </label>
+                                {% endfor %}
+                                {% if canEdit %}
+                                    <button type="button" class="link-btn" id="rm-clear-commander" style="margin-left:auto">ล้างการเลือก</button>
+                                {% endif %}
+                            </div>
+                        </div>
+
+                        {# Conditional 1.2.5 -> อื่นๆ (โปรดระบุ) #}
+                        <div id="rm-commander-other-wrap" class="intake-field rm-conditional-box" hidden>
+                            <label for="rm-commander-other">โปรดระบุรายละเอียดผลการพิจารณาของผู้สั่งแต่งตั้ง <span class="required-mark">*</span></label>
+                            <input id="rm-commander-other" type="text" placeholder="ระบุรายละเอียดผลการพิจารณาอื่นๆ" {{ not canEdit ? 'disabled' : '' }}>
+                        </div>
+                    </div>
+                </section>
+
+                {# ส่วนที่ 2: การระบุผลรายคณะหรือบุคคล #}
+                <section class="modal-section" style="margin-bottom:0">
+                    <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px">
+                        <h3 class="modal-section-title" style="margin:0">
+                            <span class="intake-section-badge">ส่วนที่ 2</span>
+                            การระบุผลรายคณะหรือบุคคล
+                        </h3>
+                        {% if canEdit %}
+                            <button type="button" class="btn small secondary" id="rm-add-item-btn">＋ เพิ่มรายการผลรายคณะ/บุคคล</button>
+                        {% endif %}
+                    </div>
+
+                    <div id="rm-items-list" class="rm-items-list"></div>
+                    <div id="rm-items-empty" class="muted" style="font-size:13px">
+                        ยังไม่มีรายการระบุผลรายคณะหรือบุคคล — กดปุ่ม “＋ เพิ่มรายการผลรายคณะ/บุคคล” เพื่อบันทึกผลแยกตามรายชื่อผู้ถูกกล่าวหาหรือระดับคณะ
+                    </div>
+
+                    <template id="rm-item-template">
+                        <div class="rm-item-card" data-rm-item="__IDX__">
+                            <div class="rm-item-head">
+                                <strong data-rm-item-label>รายการที่ 1</strong>
+                                {% if canEdit %}
+                                    <button type="button" class="btn small gray" data-rm-remove-item>ลบรายการ</button>
+                                {% endif %}
+                            </div>
+                            <div class="intake-grid-2">
+                                <div class="intake-field">
+                                    <label>3.1 ผลตามรายงานของผู้ดำเนินการ/คณะกรรมการ <span class="required-mark">*</span></label>
+                                    <select data-rm-item-outcome {{ not canEdit ? 'disabled' : '' }}>
+                                        <option value="">-- เลือกผลตามรายงาน --</option>
+                                        {% for optVal, optLabel in resultReportOutcomes %}
+                                            <option value="{{ optVal }}">{{ optLabel }}</option>
+                                        {% endfor %}
+                                    </select>
+                                    <div data-rm-item-outcome-other-wrap style="margin-top:8px" hidden>
+                                        <input type="text" data-rm-item-outcome-other placeholder="โปรดระบุรายละเอียดผลตามรายงาน *" {{ not canEdit ? 'disabled' : '' }}>
+                                    </div>
+                                </div>
+
+                                <div class="intake-field">
+                                    <label>3.2 ผลการพิจารณาของผู้สั่งแต่งตั้ง <span class="required-mark">*</span></label>
+                                    <select data-rm-item-commander {{ not canEdit ? 'disabled' : '' }}>
+                                        <option value="">-- เลือกผลการพิจารณาของผู้สั่งแต่งตั้ง --</option>
+                                        {% for cmdVal, cmdLabel in commanderDecisionsPart2 %}
+                                            <option value="{{ cmdVal }}">{{ cmdLabel }}</option>
+                                        {% endfor %}
+                                    </select>
+                                    <div data-rm-item-commander-other-wrap style="margin-top:8px" hidden>
+                                        <input type="text" data-rm-item-commander-other placeholder="โปรดระบุรายละเอียดผลการพิจารณา *" {{ not canEdit ? 'disabled' : '' }}>
+                                    </div>
+                                </div>
+
+                                <div class="intake-field wide">
+                                    <label>3.3 รายชื่อผู้ถูกกล่าวหา</label>
+                                    <div class="rm-item-suspects" data-rm-item-suspects></div>
+                                </div>
+                            </div>
+                        </div>
+                    </template>
+                </section>
+            </div>
+
+            <div class="modal-footer" style="justify-content:space-between;flex-wrap:wrap">
+                <div>
+                    {% if canEdit %}
+                        <button type="button" class="btn small gray" id="rm-clear-all-btn">ล้างข้อมูลผลการสืบสวนชุดนี้</button>
+                    {% endif %}
+                </div>
+                <div style="display:flex;gap:10px;flex-wrap:wrap">
+                    <button type="button" class="btn gray" data-close-result-modal>{{ canEdit ? 'ยกเลิก' : 'ปิดหน้าต่าง' }}</button>
+                    {% if canEdit %}
+                        <button type="button" class="btn green" id="rm-save-btn">ยืนยันผลการสืบสวน</button>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {# =====================================================
+       Case Detail Viewer Modal (อ่านรายละเอียดเรื่องจากทะเบียนเรื่อง)
+       ===================================================== #}
+    <div
+        id="case-viewer-modal"
+        class="modal-backdrop"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="case-viewer-modal-title"
+        data-case-details="{{ caseDetailsList|json_encode|e('html_attr') }}"
+        hidden
+    >
+        <div class="modal-dialog" role="document">
+            <div class="modal-header">
+                <div>
+                    <h2 id="case-viewer-modal-title" class="section-title" style="margin:0">
+                        <span class="title-accent" aria-hidden="true"></span>
+                        รายละเอียดเรื่องจากทะเบียนเรื่อง
+                    </h2>
+                    <div class="muted" style="font-size:12.5px;margin-top:3px">ข้อมูลแบบอ่านอย่างเดียวตามทะเบียนรับเรื่อง (เมนู 1)</div>
+                </div>
+                <div style="display:flex;align-items:center;gap:10px">
+                    <span id="case-viewer-code" class="pill workflow-clear tabular"></span>
+                    <button type="button" class="modal-close-btn" data-close-case-modal aria-label="ปิดหน้าต่าง">×</button>
+                </div>
+            </div>
+            <div class="modal-body" id="case-viewer-body">
+                <section class="modal-section">
+                    <h3 class="modal-section-title"><span class="intake-section-badge">ส่วนที่ 1</span> ข้อมูลเรื่อง</h3>
+                    <dl class="meta-grid">
+                        <div class="meta-item">
+                            <dt>รหัสเรื่อง</dt>
+                            <dd id="cv-case-number" class="tabular">-</dd>
+                        </div>
+                        <div class="meta-item" style="grid-column:1 / -1">
+                            <dt>ชื่อเรื่อง / รายละเอียดโดยย่อ</dt>
+                            <dd id="cv-allegation" style="font-weight:500">-</dd>
+                        </div>
+                    </dl>
+                </section>
+
+                <section class="modal-section">
+                    <h3 class="modal-section-title"><span class="intake-section-badge">ส่วนที่ 2</span> หน่วยงานผู้รับผิดชอบ</h3>
+                    <dl class="meta-grid">
+                        <div class="meta-item">
+                            <dt>หน่วยงาน</dt>
+                            <dd id="cv-agency-level1">-</dd>
+                        </div>
+                        <div class="meta-item">
+                            <dt>สำนักงาน/กอง</dt>
+                            <dd id="cv-agency-bureau">-</dd>
+                        </div>
+                        <div class="meta-item">
+                            <dt>ส่วน</dt>
+                            <dd id="cv-agency-division">-</dd>
+                        </div>
+                        <div class="meta-item">
+                            <dt>ฝ่าย/กลุ่มงาน</dt>
+                            <dd id="cv-agency-section">-</dd>
+                        </div>
+                        <div class="meta-item">
+                            <dt>วันที่รับเรื่อง</dt>
+                            <dd id="cv-received-date" class="tabular">-</dd>
+                        </div>
+                        <div class="meta-item">
+                            <dt>วันที่กรุงเทพมหานครรับหรือทราบเรื่อง</dt>
+                            <dd id="cv-bma-received-date" class="tabular">-</dd>
+                        </div>
+                    </dl>
+                </section>
+
+                <section class="modal-section" style="margin-bottom:0">
+                    <h3 class="modal-section-title"><span class="intake-section-badge">ส่วนที่ 3</span> ต้นเรื่อง (รายการทั้งหมด)</h3>
+                    <div id="cv-sources-list" class="cv-sources-list"></div>
+                </section>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn secondary" data-close-case-modal>ปิดหน้าต่าง</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="{{ asset('assets/workflow.js') }}?v=inv-refactor-v6" defer></script>
+{% endblock %}

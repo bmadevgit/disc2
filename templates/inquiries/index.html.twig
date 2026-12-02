@@ -1,0 +1,102 @@
+{% extends 'layout.html.twig' %}
+{% block title %}3.1 สำนวนสอบสวนทั้งหมด · สำนวนสอบสวน · BMA DCTS{% endblock %}
+{% block breadcrumb_parents %}<span class="breadcrumb-sep" aria-hidden="true">›</span><a href="{{ path('inquiry_index') }}">3. สำนวนสอบสวน</a>{% endblock %}
+{% block breadcrumb %}3.1 สำนวนสอบสวนทั้งหมด{% endblock %}
+{% block page_title %}สำนวนสอบสวน — สำนวนสอบสวนทั้งหมด{% endblock %}
+{% block nav_active %}inquiry_index{% endblock %}
+{% block content %}
+    {% import 'workflow/macros.html.twig' as workflow %}
+    {% set nonSeriousCount = dossiers|filter(d => not d.is_serious)|length %}
+    {% set seriousCount = dossiers|filter(d => d.is_serious)|length %}
+
+    <section class="card hero">
+        <div>
+            <h1 class="section-title">3.1 สำนวนสอบสวนทั้งหมด (Formal Disciplinary Inquiries)</h1>
+            <div class="muted">สอบสวนวินัยอย่างไม่ร้ายแรง (60 วัน) และวินัยอย่างร้ายแรง (120 วัน / เดิม 180 วัน) พร้อมคำสั่งหรือหนังสือตามกรอบอำนาจ</div>
+        </div>
+        <div class="hero-actions">
+            {% if is_granted('CASE_CREATE') %}
+                <a class="btn green" href="{{ path('inquiry_create') }}">＋ 3.2 สร้างสำนวนสอบสวน</a>
+            {% endif %}
+            <a class="btn secondary" href="{{ path('csc_tracking') }}">ไปเมนู 4: ติดตามผล ก.ก. →</a>
+        </div>
+    </section>
+
+    <section class="pipeline-kpi-grid" aria-label="สรุปสถานะสำนวนสอบสวน">
+        <div class="metric">
+            <span>สำนวนสอบสวนทั้งหมด</span>
+            <b class="tabular">{{ dossiers|length }}</b>
+        </div>
+        <div class="metric metric-info">
+            <span>วินัยอย่างไม่ร้ายแรง (60 วัน)</span>
+            <b class="tabular">{{ nonSeriousCount }}</b>
+        </div>
+        <div class="metric metric-amber">
+            <span>วินัยอย่างร้ายแรง (120 วัน)</span>
+            <b class="tabular">{{ seriousCount }}</b>
+        </div>
+        <div class="metric metric-clear">
+            <span>สำนวนจากเมนู 2 พร้อมตั้งสอบสวน</span>
+            <b class="tabular">{{ qualifiedCount }}</b>
+        </div>
+    </section>
+
+    <section class="card">
+        <div class="card-header">
+            <div>
+                <h2 class="section-title"><span class="title-accent" aria-hidden="true"></span>รายการสำนวนสอบสวนในขอบเขตสิทธิ์</h2>
+                <p class="card-subtitle">ติดตามกำหนดเวลา คำสั่งคณะกรรมการสอบสวน เอกสาร สว.2 / สว.3 / สว.6 และผลการสอบสวนรายบุคคล</p>
+            </div>
+            <span class="pill workflow-neutral tabular">ทั้งหมด {{ dossiers|length }} ชุดสอบสวน</span>
+        </div>
+
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>เลขที่สำนวน</th>
+                        <th>ประเภทสอบสวน</th>
+                        <th>หน่วยงาน</th>
+                        <th>กำหนดเวลา (SLA)</th>
+                        <th>ผู้ถูกกล่าวหาและผล</th>
+                        <th class="right">จัดการ</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for d in dossiers %}
+                        <tr>
+                            <td><b>{{ d.case_number }}</b></td>
+                            <td>
+                                <span class="pill {{ d.is_serious ? 'workflow-alert' : 'workflow-stage' }}">{{ d.track_title }}</span>
+                            </td>
+                            <td>{{ d.unit }}</td>
+                            <td class="tabular">
+                                <div>เริ่ม: {{ d.start_date ?: 'ยังไม่ระบุ' }}</div>
+                                <div class="muted" style="font-size:12px">ครบกำหนด ({{ d.duration_days }} วัน): {{ d.due_date ?: 'ยังไม่ระบุ' }}</div>
+                            </td>
+                            <td>
+                                <div class="workflow-badges">
+                                    <span class="pill workflow-neutral tabular">{{ d.subject_count }} ราย</span>
+                                    {% for finding, count in d.counts %}
+                                        {{ workflow.finding(finding, ' ' ~ count ~ ' ราย') }}
+                                    {% endfor %}
+                                </div>
+                            </td>
+                            <td class="right">
+                                <div class="actions" style="justify-content:flex-end;margin-top:0">
+                                    <a class="btn small secondary" href="{{ path('discipline_track', {case_id: d.case_id, type: d.track_type, track_id: d.track_id}) }}">กำหนดเวลา/คำสั่ง</a>
+                                    <a class="btn small gray" href="{{ path('discipline_results', {case_id: d.case_id, type: d.track_type, track_id: d.track_id}) }}">ผลรายบุคคล</a>
+                                </div>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                    {% if not dossiers %}
+                        <tr>
+                            <td colspan="6" class="muted" style="text-align:center;padding:28px 16px">ยังไม่มีสำนวนสอบสวนในขอบเขตสิทธิ์</td>
+                        </tr>
+                    {% endif %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+{% endblock %}

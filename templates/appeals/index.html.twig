@@ -1,0 +1,202 @@
+{% extends 'layout.html.twig' %}
+{% block title %}5.1 บันทึกผลอุทธรณ์และคดีปกครอง · การอุทธรณ์และคดีปกครอง · BMA DCTS{% endblock %}
+{% block breadcrumb_parents %}<span class="breadcrumb-sep" aria-hidden="true">›</span><a href="{{ path('appeals_index') }}">5. การอุทธรณ์และคดีปกครอง</a>{% endblock %}
+{% block breadcrumb %}5.1 บันทึกผลอุทธรณ์และคดีปกครอง{% endblock %}
+{% block page_title %}บันทึกผลอุทธรณ์และคดีปกครอง{% endblock %}
+{% block nav_active %}appeals_index{% endblock %}
+{% block content %}
+    <section class="card hero">
+        <div>
+            <h1 class="section-title">5.1 บันทึกผลอุทธรณ์และคดีปกครอง (Post-Order Appeals &amp; Court Verdicts)</h1>
+            <div class="muted">ติดตามคำอุทธรณ์ต่อ <strong>ก.พ.ค. กทม.</strong> และคดีใน <strong>ศาลปกครอง</strong> ที่เชื่อมโยงกับรายบุคคลผู้ถูกลงโทษจากเมนู 3 และเมนู 4</div>
+        </div>
+        <div class="hero-actions">
+            <a class="btn secondary" href="{{ path('csc_penalties') }}">← 4.2 รายงานผลและการลงโทษ</a>
+        </div>
+    </section>
+
+    <div id="appeal-validation-summary" class="notice danger" role="alert" hidden></div>
+    <div id="appeal-status-notice" class="notice" role="status" hidden></div>
+
+    <section class="card">
+        <div class="card-header">
+            <div>
+                <h2 class="section-title"><span class="title-accent" aria-hidden="true"></span>บันทึกคำอุทธรณ์ / คดีปกครอง (เชื่อมโยงผู้ถูกลงโทษจากเมนู 3–4)</h2>
+                <p class="card-subtitle">เลือกผู้ถูกลงโทษที่มีคำสั่งแล้ว ระบุองค์กรผู้พิจารณา (ก.พ.ค. กทม. หรือ ศาลปกครอง) และผลคำวินิจฉัย/คำพิพากษาถึงที่สุด</p>
+            </div>
+            <span class="pill workflow-neutral tabular">ผู้ถูกลงโทษในขอบเขต {{ punishedRecords|length }} ราย</span>
+        </div>
+
+        {% if punishedRecords %}
+            <form id="appeal-record-form" class="intake-form" novalidate>
+                <input type="hidden" name="csrf" value="{{ csrf_token('disc2_form') }}">
+                <div class="intake-grid-3">
+                    <div class="intake-field wide">
+                        <label for="appeal-target-select">ผู้ถูกลงโทษและเลขที่คำสั่ง (จากเมนู 3 / เมนู 4) <span class="required-mark">*</span></label>
+                        <select id="appeal-target-select" name="punished_subject" required>
+                            <option value="">-- เลือกผู้ถูกลงโทษและคำสั่งลงโทษ --</option>
+                            {% for p in punishedRecords %}
+                                <option value="{{ p.case_id }}:{{ p.subject_id }}" data-case-number="{{ p.case_number }}" data-subject="{{ p.subject_label }}" data-order="{{ p.order_number ?: 'ยังไม่ระบุเลขคำสั่ง' }}">
+                                    {{ p.case_number }} · {{ p.subject_label }} (คำสั่ง: {{ p.order_number ?: 'ไม่ระบุ' }} — {{ p.commander_decision ?: 'บันทึกคำสั่งแล้ว' }})
+                                </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="intake-field">
+                        <label for="appeal-forum">หน่วยงาน / ศาลที่รับพิจารณา <span class="required-mark">*</span></label>
+                        <select id="appeal-forum" name="appeal_forum" required>
+                            <option value="">-- เลือกช่องทางอุทธรณ์ / ฟ้องคดี --</option>
+                            <option value="ก.พ.ค. กทม.">ก.พ.ค. กทม. (คณะกรรมการพิทักษ์ระบบคุณธรรม กทม.)</option>
+                            <option value="ศาลปกครอง">ศาลปกครอง (ศาลปกครองชั้นต้น / ศาลปกครองสูงสุด)</option>
+                        </select>
+                    </div>
+
+                    <div class="intake-field">
+                        <label for="appeal-case-no">เลขเรื่องอุทธรณ์ / เลขคดีดำ-คดีแดง <span class="required-mark">*</span></label>
+                        <input id="appeal-case-no" type="text" name="appeal_case_number" placeholder="เช่น คดีหมายเลขดำที่ บ. 123/2569" required>
+                    </div>
+
+                    <div class="intake-field">
+                        <label for="appeal-filed-date">วันที่ยื่นอุทธรณ์ / ฟ้องคดี <span class="required-mark">*</span></label>
+                        <input id="appeal-filed-date" type="date" name="appeal_filed_date" required>
+                    </div>
+
+                    <div class="intake-field wide">
+                        <label id="appeal-outcome-label">ผลคำวินิจฉัย / คำพิพากษา <span class="required-mark">*</span></label>
+                        <div class="segmented-control" role="radiogroup" aria-labelledby="appeal-outcome-label">
+                            <label class="segmented-option">
+                                <input type="radio" name="appeal_outcome" value="อยู่ระหว่างพิจารณา" checked>
+                                <span>อยู่ระหว่างพิจารณา</span>
+                            </label>
+                            <label class="segmented-option">
+                                <input type="radio" name="appeal_outcome" value="ยืนตามคำสั่งเดิม">
+                                <span>ยืนตามคำสั่งเดิม</span>
+                            </label>
+                            <label class="segmented-option tone-warn">
+                                <input type="radio" name="appeal_outcome" value="แก้ไขเปลี่ยนแปลงโทษ">
+                                <span>แก้ไขเปลี่ยนแปลงโทษ</span>
+                            </label>
+                            <label class="segmented-option tone-danger">
+                                <input type="radio" name="appeal_outcome" value="ยกเลิกคำสั่งเดิม">
+                                <span>ยกเลิกคำสั่งเดิม</span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="intake-field">
+                        <label for="appeal-verdict-date">วันที่คำวินิจฉัย / คำพิพากษาถึงที่สุด</label>
+                        <input id="appeal-verdict-date" type="date" name="appeal_verdict_date">
+                    </div>
+
+                    <div class="intake-field" style="grid-column: span 2">
+                        <label for="appeal-summary">สาระสำคัญคำวินิจฉัย / การปฏิบัติตามคำพิพากษา</label>
+                        <input id="appeal-summary" type="text" name="appeal_summary" placeholder="สรุปผลคำวินิจฉัย ก.พ.ค. กทม. หรือคำพิพากษาศาลปกครอง">
+                    </div>
+                </div>
+
+                <div class="actions" style="justify-content:flex-end">
+                    <button type="submit" class="btn green">เพิ่มรายการติดตามอุทธรณ์ / คดีปกครอง</button>
+                </div>
+            </form>
+        {% else %}
+            <div class="prerequisite-gate" role="note">
+                <span><strong>ยังไม่มีรายบุคคลผู้ถูกลงโทษที่มีคำสั่งจากเมนู 3 หรือเมนู 4 ในขอบเขตสิทธิ์:</strong> เมื่อมีการบันทึกคำสั่งลงโทษในเมนู 3/4 รายชื่อผู้ถูกลงโทษจะปรากฏให้เลือกเชื่อมโยงโดยอัตโนมัติ</span>
+                <a class="btn small secondary" href="{{ path('csc_penalties') }}">ดู 4.2 รายงานผลและการลงโทษ</a>
+            </div>
+        {% endif %}
+    </section>
+
+    <section class="card">
+        <div class="card-header">
+            <div>
+                <h2 class="section-title"><span class="title-accent" aria-hidden="true"></span>ทะเบียนติดตามผลอุทธรณ์และคดีปกครอง</h2>
+                <p class="card-subtitle">แสดงรายการอุทธรณ์ต่อ ก.พ.ค. กทม. และคดีปกครองในขอบเขตสิทธิ์ของท่าน</p>
+            </div>
+            <span id="appeal-count-pill" class="pill workflow-neutral tabular">0 รายการ</span>
+        </div>
+
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>สำนวน / คำสั่งเดิม</th>
+                        <th>ผู้ถูกลงโทษ</th>
+                        <th>ช่องทางพิจารณา</th>
+                        <th>เลขคดี / วันที่ยื่น</th>
+                        <th>ผลคำวินิจฉัย / คำพิพากษา</th>
+                    </tr>
+                </thead>
+                <tbody id="appeal-records-body">
+                    <tr id="appeal-empty-row">
+                        <td colspan="5" class="muted" style="text-align:center;padding:26px 16px">ยังไม่มีรายการบันทึกอุทธรณ์หรือคดีปกครอง</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    <script>
+        (() => {
+            const form = document.getElementById('appeal-record-form');
+            const summary = document.getElementById('appeal-validation-summary');
+            const notice = document.getElementById('appeal-status-notice');
+            const tbody = document.getElementById('appeal-records-body');
+            const countPill = document.getElementById('appeal-count-pill');
+            if (!form) return;
+
+            let recordCount = 0;
+
+            form.addEventListener('submit', (e) => {
+                e.preventDefault();
+                summary.hidden = true;
+                notice.hidden = true;
+
+                const target = document.getElementById('appeal-target-select');
+                const forum = document.getElementById('appeal-forum');
+                const caseNo = document.getElementById('appeal-case-no');
+                const filedDate = document.getElementById('appeal-filed-date');
+                const verdictDate = document.getElementById('appeal-verdict-date');
+                const detail = document.getElementById('appeal-summary');
+                const outcome = form.querySelector('input[name="appeal_outcome"]:checked')?.value || 'อยู่ระหว่างพิจารณา';
+
+                const errors = [];
+                if (!target.value) errors.push('กรุณาเลือกผู้ถูกลงโทษและเลขที่คำสั่ง');
+                if (!forum.value) errors.push('กรุณาเลือก ก.พ.ค. กทม. หรือ ศาลปกครอง');
+                if (!caseNo.value.trim()) errors.push('กรุณาระบุเลขเรื่องอุทธรณ์ / เลขคดี');
+                if (!filedDate.value) errors.push('กรุณาระบุวันที่ยื่นอุทธรณ์ / ฟ้องคดี');
+
+                if (errors.length > 0) {
+                    summary.textContent = errors.join(' · ');
+                    summary.hidden = false;
+                    summary.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    return;
+                }
+
+                const opt = target.selectedOptions[0];
+                document.getElementById('appeal-empty-row')?.remove();
+
+                const tr = document.createElement('tr');
+                const cells = [
+                    `${opt.dataset.caseNumber} (คำสั่ง: ${opt.dataset.order})`,
+                    opt.dataset.subject,
+                    forum.value,
+                    `${caseNo.value.trim()} · ยื่น ${filedDate.value}`,
+                    `${outcome}${verdictDate.value ? ' (' + verdictDate.value + ')' : ''}${detail.value.trim() ? ' — ' + detail.value.trim() : ''}`
+                ];
+                cells.forEach((text) => {
+                    const td = document.createElement('td');
+                    td.textContent = text;
+                    tr.appendChild(td);
+                });
+                tbody.appendChild(tr);
+                recordCount += 1;
+                countPill.textContent = `${recordCount} รายการ`;
+
+                notice.textContent = `เพิ่มรายการติดตามอุทธรณ์ (${forum.value} · ${outcome}) ในตารางเรียบร้อยแล้ว (รองรับการบันทึกถาวรเมื่อเพิ่มตาราง uat_appeals ใน migration)`;
+                notice.hidden = false;
+                form.reset();
+            });
+        })();
+    </script>
+{% endblock %}

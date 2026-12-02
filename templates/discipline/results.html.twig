@@ -1,25 +1,41 @@
 {% extends 'layout.html.twig' %}
-{% block title %}ผลการสอบสวนรายบุคคล · DISC{% endblock %}
+{% block title %}ผลการสอบสวนรายบุคคล · BMA DCTS{% endblock %}
+{% block breadcrumb_parents %}<span class="breadcrumb-sep" aria-hidden="true">›</span><a href="{{ path('case_index') }}">สำนวนทั้งหมด</a><span class="breadcrumb-sep" aria-hidden="true">›</span><a href="{{ path('case_detail', {id: caseId, page: 3}) }}">สำนวน #{{ caseId }}</a><span class="breadcrumb-sep" aria-hidden="true">›</span><a href="{{ path('discipline_track', {case_id: track.case_id, type: track.track_type, track_id: track.id}) }}">{{ track|track_title }}</a>{% endblock %}
+{% block breadcrumb %}ผลการสอบสวนรายบุคคล{% endblock %}
+{% block page_title %}ผลการสอบสวนวินัยรายบุคคล{% endblock %}
+{% block nav_active %}discipline_results{% endblock %}
 {% block content %}
     {% import 'workflow/macros.html.twig' as workflow %}
+    <section class="card hero">
+        <div>
+            <a class="back-link" href="{{ path('discipline_track',{case_id:track.case_id, type:track.track_type, track_id:track.id}) }}">← {{ track|track_title }}</a>
+            <h1 class="section-title">ผลการสอบสวนวินัยรายบุคคล</h1>
+            <div class="muted">บันทึกผลการสอบสวน ความเห็นคณะกรรมการ และการเสนอเปลี่ยนเป็นสอบสวนอย่างร้ายแรง</div>
+        </div>
+        <span class="pill {{ type == 'discipline_serious' ? 'workflow-alert' : 'workflow-clear' }}">{{ type == 'discipline_serious' ? 'วินัยอย่างร้ายแรง' : 'วินัยอย่างไม่ร้ายแรง' }}</span>
+    </section>
+
+    {% if app.request.query.has('saved') %}
+        <div class="notice">บันทึกแล้ว</div>
+    {% endif %}
+
     <section class="card">
-        <a href="{{ path('discipline_track',{case_id:track.case_id, type:track.track_type, track_id:track.id}) }}">← {{ track|track_title }}</a>
-        <h1 class="section-title">ผลการสอบสวนวินัยรายบุคคล</h1>
-        {% if app.request.query.has('saved') %}
-            <div class="notice">บันทึกแล้ว
-            </div>
-        {% endif %}
         {% if not persons %}
-            <p>ยังไม่มีผู้ถูกกล่าวหาในชุดนี้</p>
+            <p class="muted">ยังไม่มีผู้ถูกกล่าวหาในชุดนี้</p>
         {% endif %}
         {% for person in persons %}
             {% set sid = person.id %}
-            <article class="subject">
-                <h2>{{ person.label }}</h2>
-                <p><a href="{{ path('subject_detail', {case_id: caseId, subject_id: sid}) }}">ดูรายละเอียดและประวัติรายบุคคล</a></p>
-                {% if person.ended_at %}
-                    <p>สิ้นสุดรอบนี้แล้ว</p>
-                {% endif %}
+            <article class="subject decision-card {{ type == 'discipline_serious' ? 'serious' : 'nonserious' }}">
+                <div class="card-header" style="margin-bottom:14px;padding-bottom:10px">
+                    <div>
+                        <h2 style="margin:0;font-size:16px">{{ person.label }}</h2>
+                        {% if person.ended_at %}
+                            <span class="pill workflow-neutral" style="margin-top:6px">สิ้นสุดรอบนี้แล้ว</span>
+                        {% endif %}
+                    </div>
+                    <a class="btn small secondary" href="{{ path('subject_detail', {case_id: caseId, subject_id: sid}) }}">ดูรายละเอียดและประวัติรายบุคคล</a>
+                </div>
+
                 {% if edit and not person.ended_at %}
                     <form method="post" action="{{ path('discipline_save') }}" class="grid">
                         <input type="hidden" name="csrf" value="{{ csrf_token('disc2_form') }}">
@@ -53,14 +69,16 @@
                 {% else %}
                     {{ workflow.discipline(person) }}
                 {% endif %}
+
                 {% if edit and not person.ended_at and (person.allegation_detail) %}
-                    <details>
+                    <details class="panel-details">
                         <summary>รายละเอียดที่บันทึกเดิม</summary>
-                        <p class="workflow-remarks">{{ person.allegation_detail }}</p>
+                        <p class="workflow-remarks" style="margin:0">{{ person.allegation_detail }}</p>
                     </details>
                 {% endif %}
+
                 {% if edit and not person.ended_at and type=='discipline_nonserious' and (person.recommend_serious) %}
-                    <details>
+                    <details class="panel-details">
                         <summary>ยืนยันเปลี่ยนเป็นสอบสวนอย่างร้ายแรง</summary>
                         <form method="post" action="{{ path('case_save') }}" class="grid">
                             <input type="hidden" name="csrf" value="{{ csrf_token('disc2_form') }}">

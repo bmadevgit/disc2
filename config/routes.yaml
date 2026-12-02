@@ -24,6 +24,21 @@ when@test:
 case_index: { path: /index.php, controller: App\Controller\CaseListController, methods: [GET] }
 case_home: { path: /, controller: App\Controller\CaseListController, methods: [GET] }
 case_create: { path: /cases/new, controller: App\Controller\CaseListController::create, methods: [GET] }
+case_intake_view: { path: /case_intake, controller: App\Controller\CaseListController::view, methods: [GET] }
+investigation_index: { path: /investigations, controller: App\Controller\WorkflowStageController::investigations, methods: [GET] }
+investigation_create: { path: /investigations/new, controller: App\Controller\InvestigationDossierController::create, methods: [GET] }
+investigation_save: { path: /investigations/save, controller: App\Controller\InvestigationDossierController::save, methods: [GET, POST] }
+investigation_edit:
+    path: /investigations/{id}
+    controller: App\Controller\InvestigationDossierController::edit
+    methods: [GET]
+    requirements:
+        id: '\d+'
+inquiry_index: { path: /inquiries, controller: App\Controller\WorkflowStageController::inquiries, methods: [GET] }
+inquiry_create: { path: /inquiries/new, controller: App\Controller\WorkflowStageController::createInquiry, methods: [GET] }
+csc_tracking: { path: /csc/tracking, controller: App\Controller\WorkflowStageController::cscTracking, methods: [GET] }
+csc_penalties: { path: /csc/penalties, controller: App\Controller\WorkflowStageController::cscPenalties, methods: [GET] }
+appeals_index: { path: /appeals, controller: App\Controller\WorkflowStageController::appeals, methods: [GET] }
 case_detail: { path: /case.php, controller: App\Controller\CaseViewController, methods: [GET] }
 case_detail_clean: { path: /case, controller: App\Controller\CaseViewController, methods: [GET] }
 dashboard: { path: /admin.php, controller: App\Controller\AdminDashboardController, methods: [GET] }

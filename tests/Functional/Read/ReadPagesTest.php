@@ -109,6 +109,7 @@ final class ReadPagesTest extends SyntheticDatabaseTestCase
         $admin = in_array($role, ['admin','super'], true);
         $aggregate = in_array($role, ['executive','unit_head'], true);
         $read = $admin || in_array($role, ['group_head','case_owner','fallback'], true);
+        $canCreate = $admin || in_array($role, ['case_owner','fallback','former','other'], true);
         if ($aggregate) {
             $this->redirect('/index.php', '/admin.php');
         } else {
@@ -116,10 +117,14 @@ final class ReadPagesTest extends SyntheticDatabaseTestCase
             self::assertCount((int)$read, $index->filter('td b')->reduce(fn ($c) => $c->text() === 'DEMO-001'));
             self::assertCount((int)($admin || $role === 'other'), $index->filter('td b')->reduce(fn ($c) => $c->text() === 'OUTSIDE'));
             self::assertCount((int)$admin, $index->filter('td b')->reduce(fn ($c) => $c->text() === 'SECOND'));
-            self::assertCount((int)($admin || in_array($role, ['case_owner','fallback','former','other'], true)), $index->filter('#new-case-form'));
+            self::assertCount(0, $index->filter('#new-case-form'));
             self::assertCount(1, $index->filter('.nav-shell .profile-menu summary'));
             self::assertSame($role === 'admin' ? 'admin' : 'user', $index->filter('.profile-meta span')->text());
             if ($role === 'none') self::assertStringContainsString('ยังไม่ได้กำหนดสิทธิ์', $index->text());
+        }
+        $create = $this->page('/cases/new', $canCreate ? 200 : 403);
+        if ($canCreate) {
+            self::assertCount(1, $create->filter('#new-case-form'));
         }
         if ($aggregate || $admin) {
             $dashboard = $this->page('/admin.php');
@@ -166,8 +171,9 @@ final class ReadPagesTest extends SyntheticDatabaseTestCase
         $this->actor('case_owner');
         $index = $this->page('/index.php?q=ref-demo&unit=Office+A&type='.urlencode('การเงินและบัญชี').'&stage=discipline&finding=guilty');
         self::assertSame('DEMO-001', $index->filter('td b')->text());
-        self::assertSame('ผิดวินัย 1 ราย', $index->filter('.workflow-alert')->text());
-        self::assertCount(2, $index->filter('select[name=unit] option'));
+        self::assertCount(3, $index->filter('select[name=date] option'));
+        self::assertCount(1, $index->filter('input[name=date_from]'));
+        self::assertCount(1, $index->filter('input[name=date_to]'));
         foreach (['q=HiddenName','unit=Missing','type=Missing','stage=closed','finding=ground'] as $query) {
             self::assertCount(0, $this->page('/index.php?'.$query)->filter('td b'));
         }
@@ -306,7 +312,7 @@ final class ReadPagesTest extends SyntheticDatabaseTestCase
         $this->client->setServerParameter('SCRIPT_NAME', '/exam/disc2/index.php');
         $mount = '/exam/disc2';
         $this->redirect($mount.'/i.php', $mount.'/index.php');
-        foreach (['index.php','admin.php','case.php','subject.php','track.php','discipline_results.php','profile.php','edit.php','view_case.php','users.php','roles.php'] as $path) {
+        foreach (['index.php','cases/new','admin.php','case.php','subject.php','track.php','discipline_results.php','profile.php','edit.php','view_case.php','users.php','roles.php'] as $path) {
             $this->redirect($mount.'/'.$path, $mount.'/login.php');
         }
         $accounts = json_decode(file_get_contents($this->directory.'/legacy/demo-accounts.json'), true, flags: JSON_THROW_ON_ERROR);

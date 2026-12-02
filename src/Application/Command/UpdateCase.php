@@ -16,9 +16,9 @@ final readonly class UpdateCase
     {
     }
 
-    public function run(User $user, int $id, array $fields, array $subjects): void
+    public function run(User $user, int $id, array $fields, array $subjects, string $auditDetail = ''): void
     {
-        $this->transaction->run(function () use ($user, $id, $fields, $subjects) {
+        $this->transaction->run(function () use ($user, $id, $fields, $subjects, $auditDetail) {
             $actor = $this->access->editor($user, $id);
             $case = $this->cases->find($id);
             $unit = $this->information->unit($actor, $fields);
@@ -27,7 +27,7 @@ final readonly class UpdateCase
             foreach ($subjects as $index => $subject) {
                 $this->subjects->apply($id, $index + 1, $subject, $actor->scope->canAdminister(), count($subjects));
             }
-            $this->audit->record($id, 'save_case_info');
+            $this->audit->record($id, 'save_case_info', $auditDetail);
         });
     }
 }

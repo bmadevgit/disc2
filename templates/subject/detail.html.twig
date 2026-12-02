@@ -1,28 +1,40 @@
 {% extends 'layout.html.twig' %}
-{% block title %}{{ person ? 'รายละเอียดรายบุคคล' : 'ผู้ถูกกล่าวหาในสำนวน' }} · DISC{% endblock %}
+{% block title %}{{ person ? 'รายละเอียดรายบุคคล' : 'ผู้ถูกกล่าวหาในสำนวน' }} · BMA DCTS{% endblock %}
+{% block breadcrumb_parents %}<span class="breadcrumb-sep" aria-hidden="true">›</span><a href="{{ path('case_index') }}">สำนวนทั้งหมด</a><span class="breadcrumb-sep" aria-hidden="true">›</span><a href="{{ path('case_detail', {id: caseId}) }}">สำนวน {{ case['เลขที่สำนวน'] ?: '#' ~ caseId }}</a>{% if person %}<span class="breadcrumb-sep" aria-hidden="true">›</span><a href="{{ path('subject_detail', {case_id: caseId}) }}">ผู้ถูกกล่าวหาในสำนวน</a>{% endif %}{% endblock %}
+{% block breadcrumb %}{{ person ? person.label : 'ผู้ถูกกล่าวหาในสำนวน' }}{% endblock %}
+{% block page_title %}{{ person ? 'รายละเอียดรายบุคคล' : 'ผู้ถูกกล่าวหาในสำนวน' }}{% endblock %}
+{% block nav_active %}subject_detail{% endblock %}
 {% block content %}
     {% import 'workflow/macros.html.twig' as workflow %}
-    <section class="card">
-        <a href="{{ path('case_index') }}">← รายการสำนวน</a>
-        <h1 class="section-title">ผู้ถูกกล่าวหาในสำนวน {{ case['เลขที่สำนวน'] ?: '#' ~ caseId }}</h1>
-        <div class="actions">
-            {% for candidate in people %}
-                <a class="btn small {{ (candidate.id==sid)?'green':'' }}"
-                href="{{ path('subject_detail', {case_id: caseId, subject_id: candidate.id}) }}">{{ candidate.label }}</a>
-            {% endfor %}
+    <section class="card hero">
+        <div>
+            <a class="back-link" href="{{ path('case_index') }}">← กลับรายการสำนวนทั้งหมด</a>
+            <h1 class="section-title tabular">ผู้ถูกกล่าวหาในสำนวน {{ case['เลขที่สำนวน'] ?: '#' ~ caseId }}</h1>
+            <div class="actions" style="margin-top:12px">
+                {% for candidate in people %}
+                    <a class="btn small {{ (candidate.id==sid)?'green':'secondary' }}"
+                    href="{{ path('subject_detail', {case_id: caseId, subject_id: candidate.id}) }}">{{ candidate.label }}</a>
+                {% endfor %}
+            </div>
+            {% if not people %}
+                <p class="muted" style="margin-bottom:0">ยังไม่มีข้อมูลผู้ถูกกล่าวหา</p>
+            {% endif %}
         </div>
-        {% if not people %}
-            <p>ยังไม่มีข้อมูลผู้ถูกกล่าวหา</p>
-        {% endif %}
     </section>
+
     {% if person %}
         <section class="card">
-            <h2 class="section-title">{{ person.label }}</h2>
-            <p>ชั้นปัจจุบัน <strong>{{ latest ? (latest|track_title) : 'รับเรื่อง' }}</strong></p>
+            <div class="card-header">
+                <div>
+                    <h2 class="section-title"><span class="title-accent" aria-hidden="true"></span>{{ person.label }}</h2>
+                    <p class="card-subtitle">ชั้นปัจจุบัน: <strong>{{ latest ? (latest|track_title) : 'รับเรื่อง' }}</strong></p>
+                </div>
+                <span class="pill workflow-stage">{{ latest ? (latest|track_title) : 'รับเรื่อง' }}</span>
+            </div>
             {% if history %}
-                <details>
-                    <summary>ประวัติสถานะบุคคล</summary>
-                    <ul>
+                <details class="panel-details">
+                    <summary>ประวัติสถานะบุคคล ({{ history|length }} รายการ)</summary>
+                    <ul style="margin:0;padding-left:20px;line-height:1.7">
                         {% for record in history %}
                             <li>{{ record.effective_date ~ ' ' ~ record.status_name ~ ' ' ~ record.reason }}</li>
                         {% endfor %}
@@ -30,65 +42,90 @@
                 </details>
             {% endif %}
         </section>
+
         {% for period in periods %}
             {% with period %}
                 <section class="card">
-                    <h2 class="section-title">{{ (round|track_title) }}</h2>
+                    <div class="card-header">
+                        <h2 class="section-title"><span class="title-accent" aria-hidden="true"></span>{{ (round|track_title) }}</h2>
+                        {% if round.track_type == 'fact' %}
+                            {{ workflow.finding(finding.finding ?? '') }}
+                        {% else %}
+                            {{ workflow.finding(finding.finding ?? '') }}
+                        {% endif %}
+                    </div>
+
                     {% if escalation %}
                         <p class="notice warn">ยืนยันยกระดับเมื่อ {{ escalation.effective_date }} · อ้างอิง {{ escalation.reference }}
                         · บันทึกโดย {{ escalation.actor_name ?: 'เจ้าหน้าที่' }} เมื่อ {{ escalation.created_at }} (UTC)</p>
                     {% endif %}
+
                     {% if round.track_type == 'fact' %}
-                        {{ workflow.finding(finding.finding ?? '') }}
                         {% if (finding.allegation_detail ?? null) %}
                             <p class="workflow-remarks">{{ finding.allegation_detail }}</p>
                         {% endif %}
                     {% else %}
                         {{ workflow.discipline(finding) }}
                         {% if (finding.recommend_serious ?? null) %}
-                            <p>คกก. เสนอให้สอบสวนอย่างร้ายแรง</p>
+                            <p class="notice warn">คกก. เสนอให้สอบสวนอย่างร้ายแรง</p>
                         {% endif %}
                     {% endif %}
-                    <details open>
+
+                    <details class="panel-details" open>
                         <summary>กำหนดเวลาและคำสั่ง คกก.</summary>
-                        <dl>
-                            <dt>วันที่ประธานรับทราบคำสั่ง</dt>
-                            <dd>{{ dates.acknowledged_date ?: '–' }}</dd>
-                            <dt>วันประชุมนัดแรก</dt>
-                            <dd>{{ dates.first_meeting_date ?: '–' }}</dd>
-                            <dt>วันเริ่มนับ</dt>
-                            <dd>{{ dates.start_date ?: '–' }}</dd>
-                            <dt>ระยะเวลา</dt>
-                            <dd>{{ dates.duration_days ?: '–' }} วัน</dd>
-                            <dt>วันครบกำหนด</dt>
-                            <dd>{{ dates.due_date ?: '–' }}</dd>
+                        <dl class="meta-grid">
+                            <div class="meta-item">
+                                <dt>วันที่ประธานรับทราบคำสั่ง</dt>
+                                <dd>{{ dates.acknowledged_date ?: '–' }}</dd>
+                            </div>
+                            <div class="meta-item">
+                                <dt>วันประชุมนัดแรก</dt>
+                                <dd>{{ dates.first_meeting_date ?: '–' }}</dd>
+                            </div>
+                            <div class="meta-item">
+                                <dt>วันเริ่มนับ</dt>
+                                <dd>{{ dates.start_date ?: '–' }}</dd>
+                            </div>
+                            <div class="meta-item">
+                                <dt>ระยะเวลา</dt>
+                                <dd>{{ dates.duration_days ?: '–' }} วัน</dd>
+                            </div>
+                            <div class="meta-item">
+                                <dt>วันครบกำหนด</dt>
+                                <dd>{{ dates.due_date ?: '–' }}</dd>
+                            </div>
                             {% if dates.start_override_reason != '' %}
-                                <dt>เหตุผลที่แก้วันเริ่มนับ</dt>
-                                <dd>{{ dates.start_override_reason }}</dd>
+                                <div class="meta-item">
+                                    <dt>เหตุผลที่แก้วันเริ่มนับ</dt>
+                                    <dd>{{ dates.start_override_reason }}</dd>
+                                </div>
                             {% endif %}
-                            <dt>ผู้ถูกกล่าวหาในชุด</dt>
-                            <dd>{{ memberCount }} ราย</dd>
+                            <div class="meta-item">
+                                <dt>ผู้ถูกกล่าวหาในชุด</dt>
+                                <dd>{{ memberCount }} ราย</dd>
+                            </div>
                         </dl>
                         {% if orders %}
-                            <h3>คำสั่งคณะกรรมการ</h3>
-                            <ul>
+                            <h3 class="subsection-title">คำสั่งคณะกรรมการ</h3>
+                            <ul style="margin:0 0 12px;padding-left:20px;line-height:1.7">
                                 {% for order in orders %}
                                     <li>{{ {'appoint':'แต่งตั้ง','change_committee':'เปลี่ยนแปลงคณะกรรมการ','amend_order':'แก้ไขเพิ่มเติมคำสั่ง'}[order.event_type] ?? '' }} {{ order.order_date }} {{ order.order_number }} {{ order.detail }}</li>
                                 {% endfor %}
                             </ul>
                         {% endif %}
                         {% if extensions %}
-                            <h3>การขยายเวลา</h3>
-                            <ul>
+                            <h3 class="subsection-title">การขยายเวลา</h3>
+                            <ul style="margin:0;padding-left:20px;line-height:1.7">
                                 {% for extension in extensions %}
                                     <li>ครั้งที่ {{ extension.sequence_no }} · {{ extension.requested_days }} วัน · ครบกำหนด {{ extension.new_due_date }}
-                                    <br>{{ extension.completed_work }} · {{ extension.reason }}</li>
+                                    <br><span class="muted">{{ extension.completed_work }} · {{ extension.reason }}</span></li>
                                 {% endfor %}
                             </ul>
                         {% endif %}
                     </details>
+
                     {% for decision in decisions %}
-                        <details open>
+                        <details class="panel-details" open>
                             <summary>คำสั่งและรายงาน ก.ก.</summary>
                             {% for field, label in {'report_kk_date':'วันที่รายงาน ก.ก.','kk_resolution_date':'วันที่มีมติ ก.ก.','kk_resolution':'มติ ก.ก.', 'commander_decision':'ผลการพิจารณาของผู้บังคับบัญชา','order_number':'เลขที่คำสั่ง','order_date':'วันที่คำสั่ง', 'finished_date':'วันที่เรื่องเสร็จ','termination_reason':'เหตุผลที่ยุติเรื่อง','proposal_letter_number':'เลขที่หนังสือเสนอ', 'other_outcome':'ผลอื่น','other_note':'หมายเหตุ'} %}
                                 {% if (decision[field] ?? '') != '' %}

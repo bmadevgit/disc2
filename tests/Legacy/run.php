@@ -157,7 +157,7 @@ function checkRoles(PDO $db, string $base, array $accounts): Browser
     foreach ($accounts as $username => $password) {
         $browser = new Browser($base);
         $browser->login($username, $password);
-        $csrf = field($browser->request('/index.php', 200), 'csrf');
+        $csrf = field($browser->request('/cases/new', 200), 'csrf');
         if (isset($readOnlyRoles[$username])) {
             $assignRole->execute([$readOnlyRoles[$username], $username]);
         } elseif ($username === 'unassigned') {
@@ -167,6 +167,7 @@ function checkRoles(PDO $db, string $base, array $accounts): Browser
         $owner = $username === 'demo-owner';
         $reader = $username === 'demo-reader';
         $canRead = $admin || $owner || $reader;
+        $canCreate = $owner || $admin || $username === 'unrelated';
         $aggregate = in_array($username, ['executive','unit_head'], true);
         if ($aggregate) {
             $browser->request('/index.php', 302, null, '/admin.php');
@@ -175,11 +176,15 @@ function checkRoles(PDO $db, string $base, array $accounts): Browser
             containsText($list, '<b>DEMO-001</b>', $canRead, "$username list");
             containsText($list, '<b>SAME-UNIT</b>', $admin, "$username other group");
             containsText($list, '<b>OTHER-UNIT</b>', $admin, "$username other unit");
-            containsText($list, 'id="new-case-form"', $owner || $admin || $username === 'unrelated', "$username create");
+            containsText($list, 'id="new-case-form"', false, "$username list has no create form");
             foreach (['บุคคลสมมติ ก'=>$admin, 'REF-DEMO-1'=>$canRead] as $term=>$visible) {
                 $search = $browser->request('/index.php?q='.rawurlencode($term), 200);
                 containsText($search, '<b>DEMO-001</b>', $visible, "$username search $term");
             }
+        }
+        $create = $browser->request('/cases/new', $canCreate ? 200 : 403);
+        if ($canCreate) {
+            containsText($create, 'id="new-case-form"', true, "$username create");
         }
         if ($admin || $aggregate) {
             $dash = $browser->request('/admin.php', 200);
@@ -204,7 +209,7 @@ function checkRoles(PDO $db, string $base, array $accounts): Browser
         $browser->request('/edit.php?id=1', 302, null, '/case.php?id=1');
         $browser->request('/view_case.php?id=1', 302, null, '/case.php?id=1');
         if ($admin) {
-            $json = $browser->request('/ai_dashboard.php', 503, ['csrf'=>field($list, 'csrf')]);
+            $json = $browser->request('/ai_dashboard.php', 503, ['csrf'=>field($create, 'csrf')]);
             same(false, json_decode($json, true, flags: JSON_THROW_ON_ERROR)['ok'], 'AI disabled in demo');
         }
         if (!$admin && !$owner) {

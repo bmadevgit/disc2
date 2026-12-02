@@ -146,4 +146,14 @@ final class TrackRepository extends Repository
             WHERE id=?', [$dates['acknowledged_date'], $dates['first_meeting_date'], $dates['start_date'],
             $dates['duration_days'], $dates['due_date'], $dates['start_override_reason'], $trackId]);
     }
+
+    public function saveProcessMode(int $trackId, string $mode, string $other = ''): void
+    {
+        $this->execute('UPDATE uat_tracks SET process_mode=?,process_other=? WHERE id=?', [$mode, $other, $trackId]);
+    }
+
+    public function saveTeamDefinition(int $trackId, string $definition): void
+    {
+        $this->execute('UPDATE uat_tracks SET team_definition=? WHERE id=?', [$definition, $trackId]);
+    }
 }

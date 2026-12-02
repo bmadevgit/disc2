@@ -1,8 +1,13 @@
 {% extends 'layout.html.twig' %}
-{% block title %}ยังไม่ได้กำหนดสิทธิ์ · DISC{% endblock %}
+{% block title %}ยังไม่ได้กำหนดสิทธิ์ · BMA DCTS{% endblock %}
+{% block breadcrumb %}ตรวจสอบสิทธิ์{% endblock %}
+{% block page_title %}ยังไม่ได้กำหนดสิทธิ์การใช้งาน{% endblock %}
 {% block content %}
-    <section class="card">
-        <h1>ยังไม่ได้กำหนดสิทธิ์ UAT</h1>
-        <p>ผู้ดูแลระบบต้องกำหนด Role และขอบเขตหน่วยงานก่อนใช้งาน</p>
+    <section class="card hero">
+        <div>
+            <h1 class="section-title">ยังไม่ได้กำหนดสิทธิ์การใช้งาน</h1>
+            <p class="muted">บัญชีของท่านเข้าสู่ระบบเรียบร้อยแล้ว แต่ผู้ดูแลระบบต้องกำหนด Role และขอบเขตหน่วยงานก่อนเริ่มใช้งานสำนวนวินัย</p>
+        </div>
+        <span class="pill workflow-warn">รอการกำหนดสิทธิ์</span>
     </section>
 {% endblock %}

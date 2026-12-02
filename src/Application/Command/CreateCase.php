@@ -16,15 +16,15 @@ final readonly class CreateCase
     {
     }
 
-    public function run(User $user, array $fields): int
+    public function run(User $user, array $fields, string $auditDetail = ''): int
     {
-        return $this->transaction->run(function () use ($user, $fields) {
+        return $this->transaction->run(function () use ($user, $fields, $auditDetail) {
             $actor = $this->access->editor($user);
             $unit = $this->information->unit($actor, $fields);
             $id = $this->cases->create($fields['case_number'], $unit, $actor->scope->actorId, $actor->name);
             $this->information->save($id, $unit, $fields, '');
             $this->cases->addOwner($id, $actor->scope->actorId, $actor->name);
-            $this->audit->record($id, 'create_case');
+            $this->audit->record($id, 'create_case', $auditDetail);
             return $id;
         });
     }

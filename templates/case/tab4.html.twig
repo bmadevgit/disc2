@@ -1,19 +1,10 @@
-<style>
-.decision-guide{background:#eef5ff;border:1px solid #c9dcff;border-radius:16px;padding:20px 24px;margin-bottom:22px;color:#243b63}
-.decision-guide h3{margin:0 0 10px;color:#173f91}
-.decision-guide ol{margin:8px 0 0;padding-left:25px;line-height:1.8}
-.decision-card{border-left:5px solid #1f4aa5}
-.decision-card.serious{border-left-color:#b43b3b}
-.decision-card h3{margin-top:0}
-.decision-type{display:inline-block;padding:5px 11px;border-radius:999px;background:#e8f0ff;color:#173f91;font-size:.92rem;margin-left:8px}
-.decision-card.serious .decision-type{background:#fff0f0;color:#9e2f2f}
-.field-help{display:block;color:#68758b;font-size:.88rem;line-height:1.45;margin-top:6px}
-.required-mark{color:#b42318}
-.save-help{color:#52627a;font-size:.92rem;align-self:center}
-@media(max-width:760px){.decision-guide{padding:16px 18px}.decision-type{display:block;width:max-content;margin:8px 0 0}}
-</style>
 <section class="card">
-    <h2 class="section-title">คำสั่งและรายงาน ก.ก.</h2>
+    <div class="card-header">
+        <div>
+            <h2 class="section-title"><span class="title-accent" aria-hidden="true"></span>คำสั่งและรายงาน ก.ก.</h2>
+            <p class="card-subtitle">บันทึกผลการพิจารณาของผู้บังคับบัญชา มติ ก.ก. เลขที่คำสั่ง และวันที่ดำเนินการเสร็จสิ้นรายบุคคล</p>
+        </div>
+    </div>
     <div class="decision-guide">
         <h3>คำแนะนำการบันทึกผลรายบุคคล</h3>
         <ol>
@@ -35,8 +26,8 @@
         {% set personLabel = row.label %}
         <div class="subject decision-card {{ isSerious?'serious':'nonserious' }}">
             <h3>
-            ผู้ถูกกล่าวหา: {{ personLabel }}
-            <span class="decision-type">{{ isSerious?'วินัยอย่างร้ายแรง':'วินัยอย่างไม่ร้ายแรง' }}</span>
+                ผู้ถูกกล่าวหา: {{ personLabel }}
+                <span class="decision-type">{{ isSerious?'วินัยอย่างร้ายแรง':'วินัยอย่างไม่ร้ายแรง' }}</span>
             </h3>
             {% if edit %}
                 <form method="post" action="{{ path('case_save') }}" class="grid decision-form">
@@ -94,9 +85,19 @@
                     </div>
                 </form>
             {% else %}
-                <p>ผลการพิจารณา {{ (row.commander_decision??'') ?: 'ยังไม่บันทึก' }}</p>
-                <p>เลขที่คำสั่ง {{ (row.order_number??'') ?: 'ยังไม่บันทึก' }}</p>
-                <a href="{{ path('subject_detail', {case_id: id, subject_id: row.form_subject_id}) }}">ดูรายละเอียดรายบุคคล</a>
+                <dl class="meta-grid">
+                    <div class="meta-item">
+                        <dt>ผลการพิจารณา</dt>
+                        <dd>{{ (row.commander_decision??'') ?: 'ยังไม่บันทึก' }}</dd>
+                    </div>
+                    <div class="meta-item">
+                        <dt>เลขที่คำสั่ง</dt>
+                        <dd>{{ (row.order_number??'') ?: 'ยังไม่บันทึก' }}</dd>
+                    </div>
+                </dl>
+                <div class="actions">
+                    <a class="btn small secondary" href="{{ path('subject_detail', {case_id: id, subject_id: row.form_subject_id}) }}">ดูรายละเอียดรายบุคคล</a>
+                </div>
             {% endif %}
         </div>
     {% endfor %}

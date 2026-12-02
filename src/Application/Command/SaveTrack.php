@@ -42,6 +42,19 @@ final readonly class SaveTrack
         if ($manual && ($start === '' || $reason === '')) {
             throw new WriteFailure('กรุณาระบุวันเริ่มนับและเหตุผลที่แก้ไข');
         }
+        if (array_key_exists('team_definition', $input)) {
+            $definition = Fields::text($input, 'team_definition');
+            if (mb_strlen($definition) > 255) {
+                throw new WriteFailure('นิยาม / ขอบเขตของชุดต้องไม่เกิน 255 ตัวอักษร');
+            }
+            if ((string)($track['team_definition'] ?? '') !== $definition) {
+                $this->tracks->saveTeamDefinition((int)$track['id'], $definition);
+                $this->audit->record($track['case_id'], 'save_track_definition', json_encode([
+                    'track_id' => $track['id'],
+                    'team_definition' => $definition,
+                ], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
+            }
+        }
         // A resubmission with the original inputs keeps the published historical dates.
         if ($track['acknowledged_date'] === $ack && $track['first_meeting_date'] === $meeting
             && $track['duration_days'] === $days && $track['start_override_reason'] === $reason

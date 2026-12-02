@@ -8,7 +8,7 @@ final class Disc2Release
     public const REQUIRED = [
         'bin/console', 'config/bundles.php', 'config/routes.yaml', 'config/services.yaml',
         'config/packages/framework.yaml', 'config/packages/security.yaml', 'config/packages/twig.yaml', 'config/packages/monolog.yaml',
-        'migrations/001_uat.sql', 'migrations/002_comment2.sql', 'migrations/003_subject_national_id.sql', 'migrations/004_workflow.sql',
+        'migrations/001_uat.sql', 'migrations/002_comment2.sql', 'migrations/003_subject_national_id.sql', 'migrations/004_workflow.sql', 'migrations/005_investigation_dossiers.sql', 'migrations/006_investigation_action_rounds.sql', 'migrations/007_investigation_suspect_details.sql', 'migrations/008_investigation_teams_and_extensions.sql',
         'public/index.php', 'public/web.config', 'public/assets/login.css', 'public/assets/login.js', 'public/assets/uat.css', 'public/assets/workflow.js',
         'public/assets/flatpickr-4.6.13.min.css', 'public/assets/flatpickr-4.6.13.min.js', 'public/assets/flatpickr-4.6.13-th.js',
         'tools/licenses/flatpickr-LICENSE.txt', 'src/Kernel.php', 'templates/base.html.twig', 'vendor/autoload.php', 'vendor/autoload_runtime.php',

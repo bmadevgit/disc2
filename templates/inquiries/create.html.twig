@@ -1,0 +1,456 @@
+{% extends 'layout.html.twig' %}
+{% block title %}3.2 สร้างสำนวนสอบสวน · สำนวนสอบสวน · BMA DCTS{% endblock %}
+{% block breadcrumb_parents %}<span class="breadcrumb-sep" aria-hidden="true">›</span><a href="{{ path('inquiry_index') }}">3. สำนวนสอบสวน</a>{% endblock %}
+{% block breadcrumb %}3.2 สร้างสำนวนสอบสวน{% endblock %}
+{% block page_title %}สำนวนสอบสวน — สร้างสำนวนสอบสวน{% endblock %}
+{% block nav_active %}inquiry_create{% endblock %}
+{% block content %}
+    {% set preselectedCase = app.request.query.get('from_case') %}
+    {% set hasQualified = qualifiedDossiers|length > 0 %}
+
+    {# Strict Prerequisite Gate Banner #}
+    <section class="prerequisite-gate {{ hasQualified ? 'is-clear' : '' }}" role="status" style="margin-bottom: 18px">
+        <div>
+            <strong>เงื่อนไขบังคับ (Strict Prerequisite — Linear Pipeline):</strong>
+            ไม่อนุญาตให้สร้างสำนวนสอบสวนโดยตรงจาก <strong>เมนู 1 (ทะเบียนเรื่อง)</strong> ต้องสร้างจาก <strong>เมนู 2 (สำนวนสืบสวน)</strong> ที่มี
+            <code>ผลสืบสวน = มีมูล</code> หรือ <code>สถานะ = ไม่ต้องดำเนินการสืบสวน</code> เท่านั้น
+        </div>
+        {% if hasQualified %}
+            <span class="pill workflow-clear tabular">ผ่านเกณฑ์พร้อมสร้าง {{ qualifiedDossiers|length }} สำนวน</span>
+        {% else %}
+            <a class="btn small secondary" href="{{ path('investigation_index') }}">กลับไปเมนู 2: สำนวนสืบสวน</a>
+        {% endif %}
+    </section>
+
+    <form id="inquiry-create-form" class="intake-form" novalidate>
+        <input type="hidden" name="csrf" value="{{ csrf_token('disc2_form') }}">
+
+        <div id="inq-validation-summary" class="notice danger" role="alert" hidden></div>
+        <div id="inq-preview-result" class="notice" role="status" hidden></div>
+
+        {# =====================================================
+           ส่วนที่ 1: เลือกสำนวนสืบสวนจากเมนู 2 ที่ผ่านเงื่อนไข
+           ===================================================== #}
+        <section class="card">
+            <div class="card-header">
+                <div>
+                    <h2 class="section-title">
+                        <span class="intake-section-badge">ขั้นตอน 3.1</span>
+                        เลือกสำนวนสืบสวนต้นทางจากเมนู 2 (เฉพาะที่ผ่านเกณฑ์) <span class="required-mark">*</span>
+                    </h2>
+                    <p class="card-subtitle">ระบบกรองแสดงเฉพาะสำนวนจากเมนู 2 ที่มีผลสืบสวน “มีมูล” หรือ “ไม่ต้องดำเนินการสืบสวน” เท่านั้น</p>
+                </div>
+            </div>
+
+            {% if hasQualified %}
+                <div class="case-picker-list" id="qualified-dossier-list" role="radiogroup" aria-label="สำนวนสืบสวนที่ผ่านเกณฑ์">
+                    {% for d in qualifiedDossiers %}
+                        {% set checked = (preselectedCase == (d.case_id ~ '')) or (not preselectedCase and loop.first) %}
+                        <label class="case-picker-item{{ checked ? ' is-checked' : '' }}" style="flex-direction:row;align-items:flex-start">
+                            <input type="radio" name="source_case_id" value="{{ d.case_id }}" data-case-number="{{ d.case_number }}" {{ checked ? 'checked' : '' }}>
+                            <div>
+                                <div><strong class="tabular">{{ d.case_number }}</strong></div>
+                                <div class="muted" style="font-size:12px">{{ d.unit }} · ผู้ถูกกล่าวหา {{ d.subject_count }} ราย</div>
+                                {% if d.team_labels is defined and d.team_labels|length > 0 %}
+                                    <div class="muted" style="font-size:11.5px;margin-top:3px">
+                                        ชุดสืบสวน: {{ d.team_labels|join(' · ') }}
+                                    </div>
+                                {% endif %}
+                                <div style="margin-top:5px">
+                                    {% if d.action_mode == 'skip' %}
+                                        <span class="pill workflow-warn">ไม่ต้องดำเนินการสืบสวน</span>
+                                    {% else %}
+                                        <span class="pill workflow-clear">ผลสืบสวน: มีมูล</span>
+                                    {% endif %}
+                                </div>
+                            </div>
+                        </label>
+                    {% endfor %}
+                </div>
+            {% else %}
+                <div class="notice warn" style="margin-bottom:0">
+                    <strong>ยังไม่มีสำนวนสืบสวนที่ผ่านเกณฑ์ (มีมูล / ไม่ต้องดำเนินการสืบสวน):</strong>
+                    ไม่สามารถสร้างสำนวนสอบสวนได้ในขณะนี้ กรุณาบันทึกผลสืบสวนว่า “มีมูล” หรือสร้างสำนวนที่ไม่ต้องดำเนินการสืบสวนใน
+                    <a href="{{ path('investigation_create') }}"><strong>2.2 สร้างสำนวนสืบสวน</strong></a> ก่อน
+                    {% if allInvestigations|length > 0 %}
+                        <div class="muted" style="margin-top:6px;font-size:12px">พบสำนวนสืบสวนที่อยู่ระหว่างดำเนินการ {{ allInvestigations|length }} สำนวน (ยังไม่ระบุผลมีมูล)</div>
+                    {% endif %}
+                </div>
+            {% endif %}
+        </section>
+
+        {# =====================================================
+           ส่วนที่ 2: ชุดสอบสวนและข้อมูลคณะกรรมการสอบสวน (Repeatable Inquiry Teams)
+           ===================================================== #}
+        <section class="card">
+            <div class="card-header">
+                <div>
+                    <h2 class="section-title">
+                        <span class="intake-section-badge">ขั้นตอน 3.2</span>
+                        ชุดสอบสวนและข้อมูลคณะกรรมการสอบสวน
+                    </h2>
+                    <p class="card-subtitle">สอบสวนไม่ร้ายแรงใช้กรอบเวลา 60 วัน · สอบสวนร้ายแรงชุดใหม่เริ่มถัดจากนัดแรกใช้กรอบเวลา 120 วัน (รองรับหลายชุดสอบสวน)</p>
+                </div>
+                <button type="button" class="btn small secondary" id="add-inquiry-team-btn">＋ เพิ่มชุดสอบสวน</button>
+            </div>
+
+            <div id="inquiry-teams-list" class="teams-list" data-next-inq-index="1">
+                <article class="team-card" data-inquiry-team="0">
+                    <div class="team-card-header">
+                        <div class="team-card-heading">
+                            <span class="title-accent" aria-hidden="true"></span>
+                            <h3 class="team-card-title" data-inq-team-title>ชุดสอบสวนที่ 1</h3>
+                        </div>
+                        <button type="button" class="btn small gray" data-remove-inq-team hidden>ลบชุดสอบสวน</button>
+                    </div>
+                    <div class="team-card-body">
+                        <div class="intake-field" style="margin-bottom:16px">
+                            <label>นิยาม / ขอบเขตของชุด <span class="optional-tag">(ไม่บังคับ)</span></label>
+                            <input
+                                type="text"
+                                name="inquiry_teams[0][team_definition]"
+                                maxlength="255"
+                                data-inq-team-definition
+                                placeholder="เช่น สอบสวนประเด็นการจัดซื้อจัดจ้าง, สอบสวนเฉพาะกลุ่มข้าราชการสายปฏิบัติการ หรือ ระบุคำอธิบายชุด..."
+                            >
+                        </div>
+
+                        <div class="path-toggle-grid" role="radiogroup" aria-label="ประเภทการสอบสวน" style="margin-bottom:16px">
+                            <label class="path-card is-selected" data-inq-nonserious-card>
+                                <input type="radio" name="inquiry_teams[0][inquiry_type]" value="discipline_nonserious" data-inq-type checked>
+                                <div>
+                                    <span class="path-card-title">วินัยอย่างไม่ร้ายแรง (60 วัน)</span>
+                                    <span class="path-card-desc">เริ่มนับวันรับทราบหากตรงกับนัดแรก หากต่างกันเริ่มวันถัดจากวันรับทราบ (วันเริ่มนับเป็นวันที่ 1)</span>
+                                </div>
+                            </label>
+                            <label class="path-card" data-inq-serious-card>
+                                <input type="radio" name="inquiry_teams[0][inquiry_type]" value="discipline_serious" data-inq-type>
+                                <div>
+                                    <span class="path-card-title">วินัยอย่างร้ายแรง (120 วัน)</span>
+                                    <span class="path-card-desc">ชุดใหม่เริ่มนับถัดจากวันประชุมนัดแรกและใช้กรอบเวลา 120 วัน (วันเริ่มนับเป็นวันที่ 1)</span>
+                                </div>
+                            </label>
+                        </div>
+
+                        <div class="intake-grid-3">
+                            <div class="intake-field">
+                                <label>เลขที่คำสั่งแต่งตั้งคณะกรรมการสอบสวน <span class="required-mark">*</span></label>
+                                <input type="text" name="inquiry_teams[0][committee_order_number]" data-inq-order-no placeholder="เช่น คำสั่ง กทม. ที่ 456/2569" required>
+                            </div>
+                            <div class="intake-field">
+                                <label>วันที่คำสั่งแต่งตั้ง <span class="required-mark">*</span></label>
+                                <input type="date" name="inquiry_teams[0][committee_order_date]" data-inq-order-date required>
+                            </div>
+                            <div class="intake-field">
+                                <label>ประธานกรรมการสอบสวน <span class="required-mark">*</span></label>
+                                <input type="text" name="inquiry_teams[0][committee_chair]" data-inq-chair placeholder="ชื่อ-นามสกุลและตำแหน่งประธานกรรมการ" required>
+                            </div>
+                            <div class="intake-field">
+                                <label>วันรับทราบคำสั่ง</label>
+                                <input type="date" name="inquiry_teams[0][acknowledged_date]" data-inq-ack-date>
+                            </div>
+                            <div class="intake-field">
+                                <label>วันประชุมนัดแรก</label>
+                                <input type="date" name="inquiry_teams[0][first_meeting_date]" data-inq-first-meeting>
+                            </div>
+                            <div class="intake-field">
+                                <label>วันครบกำหนด SLA (คำนวณอัตโนมัติ)</label>
+                                <input name="inquiry_teams[0][preview_due]" type="text" data-inq-due-preview readonly placeholder="จะคำนวณเมื่อเลือกวันที่">
+                            </div>
+                        </div>
+                    </div>
+                </article>
+            </div>
+
+            <template id="inquiry-team-template">
+                <article class="team-card" data-inquiry-team="__INDEX__">
+                    <div class="team-card-header">
+                        <div class="team-card-heading">
+                            <span class="title-accent" aria-hidden="true"></span>
+                            <h3 class="team-card-title" data-inq-team-title>ชุดสอบสวน</h3>
+                        </div>
+                        <button type="button" class="btn small gray" data-remove-inq-team>ลบชุดสอบสวน</button>
+                    </div>
+                    <div class="team-card-body">
+                        <div class="intake-field" style="margin-bottom:16px">
+                            <label>นิยาม / ขอบเขตของชุด <span class="optional-tag">(ไม่บังคับ)</span></label>
+                            <input
+                                type="text"
+                                name="inquiry_teams[__INDEX__][team_definition]"
+                                maxlength="255"
+                                data-inq-team-definition
+                                placeholder="เช่น สอบสวนประเด็นการจัดซื้อจัดจ้าง, สอบสวนเฉพาะกลุ่มข้าราชการสายปฏิบัติการ หรือ ระบุคำอธิบายชุด..."
+                            >
+                        </div>
+
+                        <div class="path-toggle-grid" role="radiogroup" aria-label="ประเภทการสอบสวน" style="margin-bottom:16px">
+                            <label class="path-card is-selected" data-inq-nonserious-card>
+                                <input type="radio" name="inquiry_teams[__INDEX__][inquiry_type]" value="discipline_nonserious" data-inq-type checked>
+                                <div>
+                                    <span class="path-card-title">วินัยอย่างไม่ร้ายแรง (60 วัน)</span>
+                                    <span class="path-card-desc">เริ่มนับวันรับทราบหากตรงกับนัดแรก หากต่างกันเริ่มวันถัดจากวันรับทราบ (วันเริ่มนับเป็นวันที่ 1)</span>
+                                </div>
+                            </label>
+                            <label class="path-card" data-inq-serious-card>
+                                <input type="radio" name="inquiry_teams[__INDEX__][inquiry_type]" value="discipline_serious" data-inq-type>
+                                <div>
+                                    <span class="path-card-title">วินัยอย่างร้ายแรง (120 วัน)</span>
+                                    <span class="path-card-desc">ชุดใหม่เริ่มนับถัดจากวันประชุมนัดแรกและใช้กรอบเวลา 120 วัน (วันเริ่มนับเป็นวันที่ 1)</span>
+                                </div>
+                            </label>
+                        </div>
+
+                        <div class="intake-grid-3">
+                            <div class="intake-field">
+                                <label>เลขที่คำสั่งแต่งตั้งคณะกรรมการสอบสวน <span class="required-mark">*</span></label>
+                                <input type="text" name="inquiry_teams[__INDEX__][committee_order_number]" data-inq-order-no placeholder="เช่น คำสั่ง กทม. ที่ 456/2569" required>
+                            </div>
+                            <div class="intake-field">
+                                <label>วันที่คำสั่งแต่งตั้ง <span class="required-mark">*</span></label>
+                                <input type="date" name="inquiry_teams[__INDEX__][committee_order_date]" data-inq-order-date required>
+                            </div>
+                            <div class="intake-field">
+                                <label>ประธานกรรมการสอบสวน <span class="required-mark">*</span></label>
+                                <input type="text" name="inquiry_teams[__INDEX__][committee_chair]" data-inq-chair placeholder="ชื่อ-นามสกุลและตำแหน่งประธานกรรมการ" required>
+                            </div>
+                            <div class="intake-field">
+                                <label>วันรับทราบคำสั่ง</label>
+                                <input type="date" name="inquiry_teams[__INDEX__][acknowledged_date]" data-inq-ack-date>
+                            </div>
+                            <div class="intake-field">
+                                <label>วันประชุมนัดแรก</label>
+                                <input type="date" name="inquiry_teams[__INDEX__][first_meeting_date]" data-inq-first-meeting>
+                            </div>
+                            <div class="intake-field">
+                                <label>วันครบกำหนด SLA (คำนวณอัตโนมัติ)</label>
+                                <input name="inquiry_teams[__INDEX__][preview_due]" type="text" data-inq-due-preview readonly placeholder="จะคำนวณเมื่อเลือกวันที่">
+                            </div>
+                        </div>
+                    </div>
+                </article>
+            </template>
+        </section>
+
+        {# =====================================================
+           ส่วนที่ 3: หมุดหมายสำคัญ (สว.2, สว.3, สว.6) และคำสั่งตามกรอบอำนาจ
+           ===================================================== #}
+        <section class="card">
+            <div class="card-header">
+                <div>
+                    <h2 class="section-title">
+                        <span class="intake-section-badge">ขั้นตอน 3.3</span>
+                        หมุดหมายสำคัญ (สว.2, สว.3, สว.6) และคำสั่ง/หนังสือตามกรอบอำนาจ
+                    </h2>
+                    <p class="card-subtitle">บันทึกวันที่เอกสารสำคัญในกระบวนการสอบสวน และคำสั่งหรือหนังสือตามกรอบอำนาจอันเป็นการสิ้นสุดกระบวนการภายในหน่วยงาน</p>
+                </div>
+            </div>
+
+            <div class="intake-subcard" style="margin-top:0;margin-bottom:18px">
+                <div class="intake-subcard-header">
+                    <div>
+                        <h3 class="intake-subcard-title">หมุดหมายเอกสารสอบสวน (Key Milestone Dates)</h3>
+                        <p class="intake-subcard-sub">บันทึกวันที่แจ้งข้อกล่าวหา (สว.2), แจ้งและอธิบายข้อกล่าวหาและสรุปพยานหลักฐาน (สว.3) และรายงานผลการสอบสวน (สว.6)</p>
+                    </div>
+                </div>
+                <div class="intake-grid-3">
+                    <div class="intake-field">
+                        <label for="milestone-sw2">วันที่บันทึก สว.2 (แจ้งข้อกล่าวหา)</label>
+                        <input id="milestone-sw2" type="date" name="milestone_sw2_date">
+                    </div>
+                    <div class="intake-field">
+                        <label for="milestone-sw3">วันที่บันทึก สว.3 (สรุปพยานหลักฐาน)</label>
+                        <input id="milestone-sw3" type="date" name="milestone_sw3_date">
+                    </div>
+                    <div class="intake-field">
+                        <label for="milestone-sw6">วันที่บันทึก สว.6 (รายงานผลการสอบสวน)</label>
+                        <input id="milestone-sw6" type="date" name="milestone_sw6_date">
+                    </div>
+                </div>
+            </div>
+
+            <div class="intake-subcard" style="margin-top:0">
+                <div class="intake-subcard-header">
+                    <div>
+                        <h3 class="intake-subcard-title">คำสั่งหรือหนังสือตามกรอบอำนาจ (Final Agency Order/Letter)</h3>
+                        <p class="intake-subcard-sub">ใช้บันทึกผลการพิจารณาของผู้มีอำนาจสั่งบรรจุเพื่อปิดกระบวนการภายในหน่วยงานและส่งต่อ ก.ก. (เมนู 4)</p>
+                    </div>
+                </div>
+                <div class="intake-grid-3">
+                    <div class="intake-field">
+                        <label for="agency-order-type">ประเภทหนังสือ / คำสั่ง</label>
+                        <select id="agency-order-type" name="agency_order_type">
+                            <option value="">-- อยู่ระหว่างสอบสวน (ยังไม่ออกคำสั่ง) --</option>
+                            <option value="คำสั่งลงโทษทางวินัย">คำสั่งลงโทษทางวินัย (ภาคทัณฑ์/ตัดเงินเดือน/ลดขั้น)</option>
+                            <option value="คำสั่งลงโทษวินัยอย่างร้ายแรง">คำสั่งลงโทษวินัยอย่างร้ายแรง (ปลดออก/ไล่ออก)</option>
+                            <option value="คำสั่งยุติเรื่อง / งดโทษ">คำสั่งยุติเรื่อง / งดโทษ</option>
+                            <option value="หนังสือส่งเรื่องต่อ ก.ก. พิจารณา">หนังสือส่งเรื่องต่อ ก.ก. พิจารณา</option>
+                        </select>
+                    </div>
+                    <div class="intake-field">
+                        <label for="agency-order-number">เลขที่คำสั่ง / เลขที่หนังสือ</label>
+                        <input id="agency-order-number" type="text" name="agency_order_number" placeholder="เช่น คำสั่ง กทม. ที่ 789/2569">
+                    </div>
+                    <div class="intake-field">
+                        <label for="agency-order-date">วันที่คำสั่ง / วันที่หนังสือ</label>
+                        <input id="agency-order-date" type="date" name="agency_order_date">
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section class="card intake-actions-bar">
+            <span class="save-help">
+                {% if hasQualified %}
+                    สร้างสำนวนสอบสวนได้เฉพาะจากสำนวนสืบสวนที่ผ่านเกณฑ์ด้านบนเท่านั้น
+                {% else %}
+                    ปุ่มสร้างถูกล็อกจนกว่าจะมีสำนวนสืบสวนที่ผ่านเกณฑ์ในเมนู 2
+                {% endif %}
+            </span>
+            <div class="actions" style="margin-top:0">
+                <a class="btn gray" href="{{ path('inquiry_index') }}">ยกเลิก</a>
+                <button type="submit" class="btn green" id="inq-submit-btn"{{ not hasQualified ? ' disabled' : '' }}>ตรวจสอบและสร้างสำนวนสอบสวน</button>
+            </div>
+        </section>
+    </form>
+
+    <script>
+        (() => {
+            const form = document.getElementById('inquiry-create-form');
+            const summary = document.getElementById('inq-validation-summary');
+            const previewResult = document.getElementById('inq-preview-result');
+            const qualifiedList = document.getElementById('qualified-dossier-list');
+            const teamsList = document.getElementById('inquiry-teams-list');
+            const addTeamBtn = document.getElementById('add-inquiry-team-btn');
+            const teamTemplate = document.getElementById('inquiry-team-template');
+
+            qualifiedList?.addEventListener('change', () => {
+                for (const item of qualifiedList.querySelectorAll('.case-picker-item')) {
+                    const r = item.querySelector('input[type="radio"]');
+                    item.classList.toggle('is-checked', !!r?.checked);
+                }
+            });
+
+            function addDaysIso(iso, delta) {
+                const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
+                if (!m) return '';
+                const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]) + delta));
+                return d.toISOString().slice(0, 10);
+            }
+
+            function refreshCard(card, index) {
+                const defVal = card.querySelector('[data-inq-team-definition]')?.value.trim() || '';
+                const titleEl = card.querySelector('[data-inq-team-title]');
+                if (titleEl) {
+                    titleEl.textContent = defVal !== ''
+                        ? `ชุดสอบสวนที่ ${index} : ${defVal}`
+                        : `ชุดสอบสวนที่ ${index}`;
+                }
+                const type = card.querySelector('input[type="radio"][data-inq-type]:checked')?.value || 'discipline_nonserious';
+                const isSerious = type === 'discipline_serious';
+                card.querySelector('[data-inq-nonserious-card]')?.classList.toggle('is-selected', !isSerious);
+                card.querySelector('[data-inq-serious-card]')?.classList.toggle('is-selected-warn', isSerious);
+
+                const ack = card.querySelector('[data-inq-ack-date]')?.value || '';
+                const first = card.querySelector('[data-inq-first-meeting]')?.value || '';
+                const duePreview = card.querySelector('[data-inq-due-preview]');
+                if (!duePreview) return;
+
+                if (isSerious) {
+                    if (!first) { duePreview.value = ''; return; }
+                    const start = addDaysIso(first, 1);
+                    duePreview.value = `${addDaysIso(start, 119)} (เริ่ม ${start}, 120 วัน)`;
+                } else {
+                    if (!ack || !first) { duePreview.value = ''; return; }
+                    const start = ack === first ? ack : addDaysIso(ack, 1);
+                    duePreview.value = `${addDaysIso(start, 59)} (เริ่ม ${start}, 60 วัน)`;
+                }
+            }
+
+            function renumberInquiryTeams() {
+                const cards = Array.from(teamsList.querySelectorAll('[data-inquiry-team]'));
+                cards.forEach((card, idx) => {
+                    refreshCard(card, idx + 1);
+                    const rm = card.querySelector('[data-remove-inq-team]');
+                    if (rm) rm.hidden = cards.length <= 1;
+                });
+            }
+
+            teamsList.addEventListener('input', (e) => {
+                e.target.classList.remove('is-invalid');
+                renumberInquiryTeams();
+            });
+            teamsList.addEventListener('change', (e) => {
+                e.target.classList.remove('is-invalid');
+                renumberInquiryTeams();
+            });
+            teamsList.addEventListener('click', (e) => {
+                const rm = e.target.closest('[data-remove-inq-team]');
+                if (!rm) return;
+                if (teamsList.querySelectorAll('[data-inquiry-team]').length <= 1) return;
+                rm.closest('[data-inquiry-team]')?.remove();
+                renumberInquiryTeams();
+            });
+
+            addTeamBtn?.addEventListener('click', () => {
+                const idx = Number(teamsList.dataset.nextInqIndex || '1');
+                teamsList.dataset.nextInqIndex = String(idx + 1);
+                const wrap = document.createElement('div');
+                wrap.innerHTML = teamTemplate.innerHTML.replaceAll('__INDEX__', String(idx)).trim();
+                const card = wrap.firstElementChild;
+                teamsList.appendChild(card);
+                renumberInquiryTeams();
+                card.querySelector('[data-inq-team-definition]')?.focus();
+            });
+
+            form.addEventListener('submit', (e) => {
+                e.preventDefault();
+                summary.hidden = true;
+                previewResult.hidden = true;
+                const errors = [];
+
+                const selectedDossier = form.querySelector('input[name="source_case_id"]:checked');
+                if (!selectedDossier) {
+                    errors.push('ต้องเลือกสำนวนสืบสวนต้นทางจากเมนู 2 ที่ผ่านเกณฑ์ (ไม่อนุญาตให้สร้างตรงจากเมนู 1)');
+                }
+
+                const cards = Array.from(teamsList.querySelectorAll('[data-inquiry-team]'));
+                const teamSummaries = [];
+                cards.forEach((card, idx) => {
+                    const n = idx + 1;
+                    const orderNo = card.querySelector('[data-inq-order-no]');
+                    const orderDate = card.querySelector('[data-inq-order-date]');
+                    const chair = card.querySelector('[data-inq-chair]');
+                    const defVal = card.querySelector('[data-inq-team-definition]')?.value.trim() || '';
+                    orderNo.classList.toggle('is-invalid', !orderNo.value.trim());
+                    chair.classList.toggle('is-invalid', !chair.value.trim());
+                    if (!orderNo.value.trim()) errors.push(`ชุดสอบสวนที่ ${n}: กรุณาระบุเลขที่คำสั่งแต่งตั้งคณะกรรมการสอบสวน`);
+                    if (!orderDate.value.trim()) errors.push(`ชุดสอบสวนที่ ${n}: กรุณาระบุวันที่คำสั่งแต่งตั้ง`);
+                    if (!chair.value.trim()) errors.push(`ชุดสอบสวนที่ ${n}: กรุณาระบุประธานกรรมการสอบสวน`);
+                    teamSummaries.push(defVal !== '' ? `ชุดสอบสวนที่ ${n} : ${defVal}` : `ชุดสอบสวนที่ ${n}`);
+                });
+
+                if (errors.length > 0) {
+                    summary.textContent = errors.join(' · ');
+                    summary.hidden = false;
+                    summary.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    return;
+                }
+
+                const caseId = encodeURIComponent(selectedDossier.value);
+                const caseLabel = selectedDossier.dataset.caseNumber;
+                const tab3Url = {{ path('case_detail', {id: 0})|json_encode|raw }}.replace('id=0', `id=${caseId}&page=3`);
+
+                previewResult.textContent = '';
+                previewResult.appendChild(document.createTextNode(`ผ่านเงื่อนไข Prerequisite แล้วสำหรับสำนวน ${caseLabel} (${teamSummaries.join(', ')}) — `));
+                const link = document.createElement('a');
+                link.href = tab3Url;
+                link.textContent = 'เปิดหน้าจัดชุดสอบสวนทางวินัย (แท็บ 3) เพื่อบันทึกเข้าระบบ';
+                previewResult.appendChild(link);
+                previewResult.hidden = false;
+                previewResult.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            });
+
+            renumberInquiryTeams();
+        })();
+    </script>
+{% endblock %}

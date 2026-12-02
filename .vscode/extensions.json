@@ -1,3 +1,6 @@
 {
-  "recommendations": ["openai.chatgpt"]
+  "recommendations": [
+    "openai.chatgpt",
+    "mblode.twig-language-2"
+  ]
 }

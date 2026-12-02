@@ -7,6 +7,26 @@ namespace App\Domain\CaseFile;
 final class CaseType
 {
     public const CHOICES = [
+        'ทุจริต คอร์รัปชั่น',
+        'ประพฤติชั่วอย่างร้ายแรง',
+        'ความผิดเกี่ยวกับยาเสพติด',
+        'มีคำพิพากษาถึงที่สุดให้จำคุก',
+        'ละทิ้งหน้าที่ราชการเกิน ๑๕ วัน',
+        'ขาดราชการ',
+        'การจัดซื้อจัดจ้าง การควบคุมงาน การตรวจรับพัสดุ',
+        'การจัดเก็บภาษี',
+        'ทะเบียน บัตร',
+        'ความผิดเกี่ยวกับอาคาร',
+        'ไม่เอาใจใส่ในการปฏิบัติหน้าที่ราชการ',
+        'ไม่ปฏิบัติตามระเบียบแบบแผนทางราชการ',
+        'ไม่ควบคุม กำกับ ดูแลการปฏิบัติงานของผู้ใต้บังคับบัญชา',
+        'ประพฤติตนไม่เหมาะสม',
+        'ประพฤติตนไม่เหมาะสมทางเพศ',
+        'กรณีอื่น',
+    ];
+
+    /** Legacy values retained for backward compatibility with existing records and tests. */
+    public const LEGACY_CHOICES = [
         'ทุจริตและผลประโยชน์ทับซ้อน',
         'จัดซื้อจัดจ้างและพัสดุ',
         'การอนุญาตหรือควบคุมอาคารและผังเมือง',
@@ -20,4 +40,14 @@ final class CaseType
         'วินัยการปฏิบัติราชการทั่วไป',
         'อื่นๆ',
     ];
+
+    public static function isValid(string $type): bool
+    {
+        return in_array($type, self::CHOICES, true) || in_array($type, self::LEGACY_CHOICES, true);
+    }
+
+    public static function isOther(string $type): bool
+    {
+        return in_array($type, ['กรณีอื่น', 'อื่นๆ'], true);
+    }
 }

@@ -1,64 +1,97 @@
 {% extends 'layout.html.twig' %}
-{% block title %}Dashboard UAT · DISC{% endblock %}
+{% block title %}ภาพรวม (Dashboard) · BMA DCTS{% endblock %}
+{% block breadcrumb %}ภาพรวม (Dashboard){% endblock %}
+{% block page_title %}ภาพรวมระบบติดตามสำนวนวินัย{% endblock %}
+{% block nav_active %}dashboard{% endblock %}
 {% block content %}
     <section class="card hero">
         <div>
-            <h1 class="section-title">Dashboard UAT</h1>
-            <div class="muted">สถิติ {{ ({executive:'ทุกหน่วยงาน',unit_head:'เฉพาะหน่วยงานของท่าน',admin:'ผู้ดูแลระบบ'}[role]) }}
-            </div>
+            <h1 class="section-title">ภาพรวมระบบติดตามสำนวนวินัย</h1>
+            <div class="muted">ขอบเขตสถิติ: {{ ({executive:'ทุกหน่วยงาน',unit_head:'เฉพาะหน่วยงานของท่าน',admin:'ผู้ดูแลระบบ (ภาพรวมทั้งหมด)'}[role]) }}</div>
         </div>
-        {% if isAdmin %}
-            <a class="btn" href="{{ path('access_roles') }}">จัดการสิทธิ์</a>
-        {% endif %}
-    </section>
-    <section class="metrics">
-        <div class="metric">
-            <span>สำนวนทั้งหมด</span><b>{{ (stats.total ?? 0) }}</b>
-        </div>
-        <div class="metric">
-            <span>อยู่ชั้นสอบสวน</span><b>{{ (stats.discipline ?? 0) }}</b>
-        </div>
-        <div class="metric">
-            <span>ปิดสำนวนแล้ว</span><b>{{ (stats.closed ?? 0) }}</b>
-        </div>
-        <div class="metric">
-            <span>ผู้ถูกกล่าวหา</span><b>{{ stats.subjects }}</b>
+        <div class="hero-actions">
+            {% if isAdmin %}
+                <a class="btn secondary" href="{{ path('case_index') }}">ดูสำนวนทั้งหมด</a>
+                <a class="btn" href="{{ path('access_roles') }}">จัดการสิทธิ์ผู้ใช้</a>
+            {% endif %}
         </div>
     </section>
+
+    <section class="metrics" aria-label="สถิติภาพรวมสำนวน">
+        <div class="metric">
+            <span>สำนวนทั้งหมด</span>
+            <b>{{ (stats.total ?? 0) }}</b>
+        </div>
+        <div class="metric metric-info">
+            <span>อยู่ชั้นสอบสวน</span>
+            <b>{{ (stats.discipline ?? 0) }}</b>
+        </div>
+        <div class="metric metric-clear">
+            <span>ปิดสำนวนแล้ว</span>
+            <b>{{ (stats.closed ?? 0) }}</b>
+        </div>
+        <div class="metric metric-amber">
+            <span>ผู้ถูกกล่าวหา</span>
+            <b>{{ stats.subjects }}</b>
+        </div>
+    </section>
+
     {% if isAdmin %}
-        <section class="card">
-            <h2 class="section-title">สรุปผู้บริหารด้วย AI</h2>
-            <p class="muted">วิเคราะห์จากจำนวนสำนวนและกำหนดเวลาเท่านั้น ไม่ส่งข้อมูลผู้ถูกกล่าวหา หรือรายละเอียดสำนวนไปยัง AI</p>
-            <button type="button" class="btn green" id="ai-dashboard-button">วิเคราะห์สถานะ</button>
-            <div id="ai-dashboard-result" class="notice" style="display:none;margin-top:16px;white-space:pre-wrap" aria-live="polite">
-            </div>
-        </section>
-        <section class="card">
-            <h2 class="section-title">ติดตามกำหนดเวลา</h2>
-            <table>
-                <thead>
-                    <tr>
-                        <th>สำนวน</th>
-                        <th>กระบวนการ</th>
-                        <th>ครบกำหนด</th>
-                        <th>สถานะ</th>
-                        <th></th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for item in items %}
-                        {% set left = item.left %}
-                        <tr>
-                            <td>{{ item['เลขที่สำนวน'] }}</td>
-                            <td>{{ item|track_title }}</td>
-                            <td>{{ item.effective_due }}</td>
-                            <td class="status" style="color:{{ left<0?'#b42318':'#9a6700' }}">{{ left<0?'เลย ' ~ (left|abs) ~ ' วัน':'เหลือ ' ~ left ~ ' วัน' }}</td>
-                            <td><a class="btn small" href="{{ item.track_type == 'fact' ? path('case_detail',{id:item.case_id,page:2}) : path('discipline_track',{case_id:item.case_id,type:item.track_type,track_id:item.id}) }}">ดู</a></td>
-                        </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-        </section>
+        <div class="grid-12">
+            <section id="sla-tracker" class="card col-8">
+                <div class="card-header">
+                    <div>
+                        <h2 class="section-title"><span class="title-accent" aria-hidden="true"></span>ติดตามกำหนดเวลา (SLA)</h2>
+                        <p class="card-subtitle">สำนวนที่ครบกำหนดภายใน 30 วัน หรือเกินกำหนดระยะเวลาตามคำสั่ง</p>
+                    </div>
+                    <span class="pill workflow-warn tabular">{{ items|length }} รายการ</span>
+                </div>
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>สำนวน</th>
+                                <th>กระบวนการ</th>
+                                <th>ครบกำหนด</th>
+                                <th>สถานะ</th>
+                                <th class="right">ดูข้อมูล</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for item in items %}
+                                {% set left = item.left %}
+                                <tr>
+                                    <td><b>{{ item['เลขที่สำนวน'] }}</b></td>
+                                    <td>{{ item|track_title }}</td>
+                                    <td class="tabular">{{ item.effective_due }}</td>
+                                    <td class="status {{ left < 0 ? 'status-overdue' : 'status-warning' }}">{{ left<0?'เลย ' ~ (left|abs) ~ ' วัน':'เหลือ ' ~ left ~ ' วัน' }}</td>
+                                    <td class="right"><a class="btn small secondary" href="{{ item.track_type == 'fact' ? path('case_detail',{id:item.case_id,page:2}) : path('discipline_track',{case_id:item.case_id,type:item.track_type,track_id:item.id}) }}">เปิดดู</a></td>
+                                </tr>
+                            {% endfor %}
+                            {% if not items %}
+                                <tr>
+                                    <td colspan="5" class="muted" style="text-align:center;padding:26px 16px">ไม่มีสำนวนที่ใกล้ครบกำหนดหรือเกินกำหนดเวลาในขณะนี้</td>
+                                </tr>
+                            {% endif %}
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+            <section class="card col-4 ai-panel">
+                <div class="card-header">
+                    <div>
+                        <h2 class="section-title"><span class="title-accent" aria-hidden="true"></span>สรุปผู้บริหารด้วย AI</h2>
+                        <p class="card-subtitle">Contextual Analytics Rail</p>
+                    </div>
+                </div>
+                <p class="muted" style="margin-top:0">วิเคราะห์จากจำนวนสำนวนและกำหนดเวลาเท่านั้น ไม่ส่งข้อมูลผู้ถูกกล่าวหา หรือรายละเอียดสำนวนไปยัง AI</p>
+                <div class="actions">
+                    <button type="button" class="btn green" id="ai-dashboard-button" style="width:100%">วิเคราะห์สถานะ</button>
+                </div>
+                <div id="ai-dashboard-result" class="notice ai-result-box" aria-live="polite"></div>
+            </section>
+        </div>
         <script>
             const button = document.getElementById('ai-dashboard-button');
             const result = document.getElementById('ai-dashboard-result');

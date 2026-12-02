@@ -17,10 +17,12 @@ final class WorkflowLabels
 
     public static function trackTitle(array $track): string
     {
-        return match ($track['track_type']) {
+        $base = match ($track['track_type']) {
             'fact' => 'สืบสวนข้อเท็จจริง',
             'discipline_nonserious' => 'สอบสวนวินัยอย่างไม่ร้ายแรง',
             default => 'สอบสวนวินัยอย่างร้ายแรง · ชุดที่ '.$track['set_no'],
         };
+        $def = trim((string)($track['team_definition'] ?? ''));
+        return $def !== '' ? $base . ' : ' . $def : $base;
     }
 }

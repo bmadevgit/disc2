@@ -21,7 +21,12 @@ final class CaseRepository extends Repository
         };
         return $this->rows("SELECT c.id,c.เลขที่สำนวน,c.created_at,
             COALESCE(NULLIF(m.responsible_unit,''),c.หน่วยงานต้นเรื่อง,'') AS unit,
-            COALESCE(NULLIF(m.stage,''),'legacy') AS stage,COALESCE(m.case_type,'') AS case_type
+            COALESCE(m.unit_level2,'') AS unit_level2,
+            COALESCE(m.source_type,'') AS source_type,
+            COALESCE(m.source_other,'') AS source_other,
+            COALESCE(NULLIF(m.stage,''),'legacy') AS stage,COALESCE(m.case_type,'') AS case_type,
+            COALESCE(m.received_date,'') AS received_date,
+            COALESCE(m.preliminary_allegation,'') AS preliminary_allegation
             FROM cases c LEFT JOIN uat_case_meta m ON m.case_id=c.id $where ORDER BY c.id DESC", $values);
     }
 
@@ -53,6 +58,11 @@ final class CaseRepository extends Repository
         }
         $owners = $this->rows('SELECT bma_personal_id,ended_at FROM uat_case_owners WHERE case_id=?', [$id]);
         return new CaseAccess($id, $case['unit_level1'], $case['unit_level2'], $owners);
+    }
+
+    public function nextSequence(): int
+    {
+        return (int)$this->execute('SELECT COALESCE(MAX(id), 0) + 1 FROM cases')->fetchColumn();
     }
 
     public function create(string $number, string $unit, string $actorId, string $actorName): int

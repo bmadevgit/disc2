@@ -1,5 +1,10 @@
 <section class="card">
-    <h2 class="section-title">ข้อมูลสำนวนและผู้ถูกกล่าวหา</h2>
+    <div class="card-header">
+        <div>
+            <h2 class="section-title"><span class="title-accent" aria-hidden="true"></span>ข้อมูลสำนวนและผู้ถูกกล่าวหา</h2>
+            <p class="card-subtitle">บันทึกข้อมูลตั้งต้นของสำนวน แหล่งที่มา ข้อกล่าวหาเบื้องต้น และรายชื่อผู้ถูกกล่าวหา</p>
+        </div>
+    </div>
     {% if edit %}
         <form method="post" action="{{ path('case_save') }}" class="grid">
             <input type="hidden" name="csrf" value="{{ csrf_token('disc2_form') }}">
@@ -36,10 +41,11 @@
                 <input name="source_other" value="{{ case.source_other }}">
             </div>
             <div class="wide">
-                <label>ข้อกล่าวหาเบื้องต้น</label><textarea name="preliminary_allegation">{{ case.preliminary_allegation }}</textarea>
+                <label>ข้อกล่าวหาเบื้องต้น</label>
+                <textarea name="preliminary_allegation">{{ case.preliminary_allegation }}</textarea>
             </div>
             <div class="wide">
-                <h3>ผู้ถูกกล่าวหา</h3>
+                <h3 class="subsection-title">ผู้ถูกกล่าวหาในสำนวน</h3>
                 <div id="subjects" data-next-index="{{ nextSubjectIndex }}">
                     {% for subject in subjects %}
                         {% include 'case/subject_fields.html.twig' with {index:loop.index0} %}
@@ -48,19 +54,37 @@
                 <template id="new-subject">
                     {% include 'case/subject_fields.html.twig' with {subject:{}, index:'__index__'} %}
                 </template>
-                <button type="button" class="btn small gray" id="add-subject">＋ เพิ่มผู้ถูกกล่าวหา</button>
+                <div class="actions">
+                    <button type="button" class="btn small secondary" id="add-subject">＋ เพิ่มผู้ถูกกล่าวหา</button>
+                </div>
             </div>
             <div class="actions wide">
                 <button class="btn green">บันทึกหน้า 1</button>
             </div>
         </form>
     {% else %}
-        <p>ประเภทสำนวน {{ (case.case_type??'') ?: 'ยังไม่ระบุ' }} {{ case.case_type_other??'' }}</p>
-        <p>{{ case.preliminary_allegation }}</p>
+        <dl class="meta-grid">
+            <div class="meta-item">
+                <dt>ประเภทสำนวน</dt>
+                <dd>{{ (case.case_type??'') ?: 'ยังไม่ระบุ' }} {{ case.case_type_other??'' }}</dd>
+            </div>
+            <div class="meta-item">
+                <dt>จำนวนผู้ถูกกล่าวหา</dt>
+                <dd>{{ subjects|length }} ราย</dd>
+            </div>
+        </dl>
+        {% if case.preliminary_allegation %}
+            <div class="card-soft">
+                <strong style="display:block;margin-bottom:6px;font-size:13px;color:var(--bma-muted)">ข้อกล่าวหาเบื้องต้น</strong>
+                <p class="workflow-remarks" style="margin:0">{{ case.preliminary_allegation }}</p>
+            </div>
+        {% endif %}
+        <h3 class="subsection-title">รายชื่อผู้ถูกกล่าวหา</h3>
         {% for s in subjects %}
-            <div class="subject">{{ s.label }}
-                {% if identity %}
-                    · {{ s.position_name??'' }}
+            <div class="subject-item-row">
+                <strong>{{ s.label }}</strong>
+                {% if identity and (s.position_name ?? '') %}
+                    <span class="muted">{{ s.position_name }}</span>
                 {% endif %}
             </div>
         {% endfor %}

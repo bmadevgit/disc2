@@ -11,7 +11,7 @@ use Symfony\Component\Console\Tester\CommandTester;
 
 final class MigrateCommandTest extends SyntheticDatabaseTestCase
 {
-    private const VERSIONS = ['001_uat', '002_comment2', '003_subject_national_id', '004_workflow'];
+    private const VERSIONS = ['001_uat', '002_comment2', '003_subject_national_id', '004_workflow', '005_investigation_dossiers', '006_investigation_action_rounds', '007_investigation_suspect_details', '008_investigation_teams_and_extensions'];
 
     public function testFreshBaseAndRepeatedRunPreservesRecords(): void
     {
@@ -57,7 +57,7 @@ final class MigrateCommandTest extends SyntheticDatabaseTestCase
         foreach (glob($this->root.'/migrations/*.sql') as $file) {
             copy($file, $dir.'/'.basename($file));
         }
-        file_put_contents($dir.'/005_invalid.sql', "INSERT INTO uat_case_meta(case_id) VALUES(999)");
+        file_put_contents($dir.'/009_invalid.sql', "INSERT INTO uat_case_meta(case_id) VALUES(999)");
         $db = $this->connection();
         $before = $this->dumpTables($db);
         $command = new CommandTester(new MigrateCommand($db, $dir));

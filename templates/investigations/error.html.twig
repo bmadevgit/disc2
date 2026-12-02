@@ -1,0 +1,21 @@
+{% extends 'layout.html.twig' %}
+{% block title %}ไม่สามารถบันทึกสำนวนสืบสวนได้ · BMA DCTS{% endblock %}
+{% block breadcrumb_parents %}<span class="breadcrumb-sep" aria-hidden="true">›</span><a href="{{ path('investigation_index') }}">2. สำนวนสืบสวน</a>{% endblock %}
+{% block breadcrumb %}ไม่สามารถบันทึกข้อมูลได้{% endblock %}
+{% block page_title %}สำนวนสืบสวน — ตรวจสอบข้อมูลไม่ผ่าน{% endblock %}
+{% block nav_active %}investigation_index{% endblock %}
+{% block content %}
+    <section class="card">
+        <div class="card-header">
+            <div>
+                <h1 class="section-title">ไม่สามารถบันทึกสำนวนสืบสวนได้</h1>
+                <p class="card-subtitle">กรุณาตรวจสอบข้อมูลและลองบันทึกใหม่อีกครั้ง</p>
+            </div>
+        </div>
+        <div class="notice danger" role="alert">{{ message }}</div>
+        <div class="actions">
+            <a class="btn secondary" href="{{ back_url }}">← กลับไปแก้ไขแบบฟอร์ม</a>
+            <a class="btn gray" href="{{ path('investigation_index') }}">กลับหน้ารายการสำนวนสืบสวน</a>
+        </div>
+    </section>
+{% endblock %}

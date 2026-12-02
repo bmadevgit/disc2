@@ -73,9 +73,9 @@ final class CaseWriteTest extends WriteTestCase
         $accounts = json_decode(file_get_contents($this->directory.'/legacy/demo-accounts.json'), true, flags: JSON_THROW_ON_ERROR);
         $login = $this->client->request('GET', $mount.'/login.php');
         $this->client->submit($login->filter('form')->form(['username'=>'demo-admin', 'password'=>$accounts['demo-admin']]));
-        $index = $this->client->request('GET', $mount.'/index.php');
-        $this->client->submit($index->filter('#new-case-form')->form(['case_number'=>'MOUNTED','responsible_unit'=>'Unit']));
-        self::assertSame($mount.'/case.php?id=2&page=1&saved=1', $this->client->getResponse()->headers->get('Location'));
+        $create = $this->client->request('GET', $mount.'/cases/new');
+        $this->client->submit($create->filter('#new-case-form')->form(['case_number'=>'MOUNTED','responsible_unit'=>'Unit']));
+        self::assertSame($mount.'/index.php?saved=1', $this->client->getResponse()->headers->get('Location'));
         $roles = $this->client->request('GET', $mount.'/roles');
         $this->client->submit($roles->filter('form.grid')->form(['personal_id'=>'mount','access_role'=>'group_head']));
         self::assertSame($mount.'/roles.php?saved=1', $this->client->getResponse()->headers->get('Location'));

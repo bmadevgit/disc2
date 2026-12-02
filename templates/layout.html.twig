@@ -6,64 +6,349 @@
 {% block body %}
     {% set role = app.user.scope.role.value %}
     {% set isAdmin = is_granted('DISC_ADMIN') %}
+    {% set canDashboard = is_granted('DASHBOARD_VIEW') %}
     {% set identity = isAdmin %}
-    <nav>
-        <div class="nav-shell">
-            <a class="brand" href="{{ path('case_index') }}">⚖️ DISC UAT</a>
-            <div class="nav-links">
-                <a href="{{ path('case_index') }}">หน้าหลัก</a>
-                {% if isAdmin %}
-                    <a href="{{ path('dashboard') }}">Dashboard</a>
-                {% endif %}
-            </div>
-            <div class="nav-account">
-                <details class="profile-menu">
-                    <summary><span class="profile-avatar" aria-hidden="true">👤</span><span class="profile-name">{{ app.user.name }}</span><span class="profile-caret" aria-hidden="true"></span></summary>
-                    <div class="profile-dropdown">
-                        <div class="profile-meta">
-                            <strong>{{ app.user.name }}</strong><span>{{ app.user.local and isAdmin ? 'admin' : 'user' }}</span>
+    {% set currentRoute = app.request.attributes.get('_route') ?? '' %}
+    {% set userUnit = app.user.scope.unit ?: (app.user.sessionUnit ?: 'กองวินัยและเสริมสร้างจริยธรรม') %}
+    {% set activeNav %}{% block nav_active %}{{ currentRoute }}{% endblock %}{% endset %}
+    {% set activeNav = activeNav|trim %}
+
+    <aside class="app-sidebar" id="app-sidebar" aria-label="เมนูหลัก">
+        <div class="sidebar-top">
+            <div class="sidebar-header">
+                <a class="brand sidebar-brand" href="{{ path('case_index') }}">
+                    <div class="brand-lockup">
+                        <div class="brand-emblem" aria-hidden="true">
+                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+                                {# <path d="m9 12 2 2 4-4"/> #}
+                                
+                            </svg>
                         </div>
-                        <a href="{{ path('case_index') }}">หน้าหลัก</a><a class="profile-logout" href="{{ path('logout') }}">ออกจากระบบ</a>
+                        <div class="brand-titles">
+                            <span class="brand-short">DCTS</span>
+                            {# <span class="brand-code"></span> #}
+                        </div>
                     </div>
-                </details>
+                    <div class="brand-sub">
+                        <span class="brand-sub-th">ระบบติดตามสำนวนวินัย</span>
+                        <span class="brand-sub-en">Disciplinary Case Tracking System</span>
+                    </div>
+                </a>
             </div>
+
+            <nav class="sidebar-nav" aria-label="โครงสร้างเมนู 5 ขั้นตอน">
+                {% if canDashboard %}
+                    <a class="sidebar-link{{ activeNav in ['dashboard', 'dashboard_clean'] ? ' active' }}" href="{{ path('dashboard') }}">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <rect x="3" y="3" width="7" height="9" rx="1"/>
+                            <rect x="14" y="3" width="7" height="5" rx="1"/>
+                            <rect x="14" y="12" width="7" height="9" rx="1"/>
+                            <rect x="3" y="16" width="7" height="5" rx="1"/>
+                        </svg>
+                        <span>ภาพรวม (Dashboard)</span>
+                    </a>
+                {% endif %}
+
+                {% if role not in ['executive', 'unit_head'] %}
+                    {% set stage1Active = activeNav in ['case_index', 'case_home', 'case_create', 'case_intake_view', 'case_detail', 'case_detail_clean', 'subject_detail', 'subject_detail_clean'] %}
+                    {% set stage2Active = activeNav in ['investigation_index', 'investigation_create', 'investigation_edit'] %}
+                    {% set stage3Active = activeNav in ['inquiry_index', 'inquiry_create', 'discipline_track', 'discipline_track_clean', 'discipline_results', 'discipline_results_clean'] %}
+                    {% set stage4Active = activeNav in ['csc_tracking', 'csc_penalties'] %}
+                    {% set stage5Active = activeNav in ['appeals_index'] %}
+
+                    <div class="sidebar-section-label">กระบวนการงานวินัย (5 ขั้นตอน)</div>
+
+                    {# 1. ทะเบียนเรื่อง (Intake) #}
+                    <details class="sidebar-group" open>
+                        <summary class="sidebar-group-summary{{ stage1Active ? ' is-current' }}">
+                            <span class="sidebar-stage-num">1</span>
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/>
+                                <path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>
+                            </svg>
+                            <span class="sidebar-group-title">ทะเบียนเรื่อง</span>
+                            <span class="sidebar-chevron" aria-hidden="true"></span>
+                        </summary>
+                        <div class="sidebar-subnav">
+                            <a class="sidebar-sublink{{ activeNav in ['case_index', 'case_home', 'case_intake_view', 'case_detail', 'case_detail_clean', 'subject_detail', 'subject_detail_clean'] ? ' active' }}" href="{{ path('case_index') }}">
+                                <span class="sidebar-subnum">1.1</span>
+                                <span>เรื่องทั้งหมด</span>
+                            </a>
+                            {% if is_granted('CASE_CREATE') %}
+                                <a class="sidebar-sublink{{ activeNav == 'case_create' ? ' active' }}" href="{{ path('case_create') }}">
+                                    <span class="sidebar-subnum">1.2</span>
+                                    <span>รับเรื่อง</span>
+                                </a>
+                            {% endif %}
+                        </div>
+                    </details>
+
+                    {# 2. สำนวนสืบสวน (Fact-Finding Investigation) #}
+                    <details class="sidebar-group"{{ stage2Active ? ' open' : '' }}>
+                        <summary class="sidebar-group-summary{{ stage2Active ? ' is-current' }}">
+                            <span class="sidebar-stage-num">2</span>
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <circle cx="11" cy="11" r="7"/>
+                                <path d="m21 21-4.3-4.3"/>
+                                <path d="M11 8v6"/>
+                                <path d="M8 11h6"/>
+                            </svg>
+                            <span class="sidebar-group-title">สำนวนสืบสวน</span>
+                            <span class="sidebar-chevron" aria-hidden="true"></span>
+                        </summary>
+                        <div class="sidebar-subnav">
+                            <a class="sidebar-sublink{{ activeNav == 'investigation_index' ? ' active' }}" href="{{ path('investigation_index') }}">
+                                <span class="sidebar-subnum">2.1</span>
+                                <span>สำนวนสืบสวนทั้งหมด</span>
+                            </a>
+                            {% if is_granted('CASE_CREATE') %}
+                                <a class="sidebar-sublink{{ activeNav == 'investigation_create' ? ' active' }}" href="{{ path('investigation_create') }}">
+                                    <span class="sidebar-subnum">2.2</span>
+                                    <span>สร้างสำนวนสืบสวน</span>
+                                </a>
+                            {% endif %}
+                        </div>
+                    </details>
+
+                    {# 3. สำนวนสอบสวน (Formal Disciplinary Inquiry) #}
+                    <details class="sidebar-group"{{ stage3Active ? ' open' : '' }}>
+                        <summary class="sidebar-group-summary{{ stage3Active ? ' is-current' }}">
+                            <span class="sidebar-stage-num">3</span>
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="m14 13-7.5 7.5c-.83.83-2.17.83-3 0 0 0 0 0 0 0a2.12 2.12 0 0 1 0-3L11 10"/>
+                                <path d="m16 16 6-6"/>
+                                <path d="m8 8 6-6"/>
+                                <path d="m9 7 8 8"/>
+                                <path d="m21 11-8-8"/>
+                            </svg>
+                            <span class="sidebar-group-title">สำนวนสอบสวน</span>
+                            <span class="sidebar-chevron" aria-hidden="true"></span>
+                        </summary>
+                        <div class="sidebar-subnav">
+                            <a class="sidebar-sublink{{ activeNav in ['inquiry_index', 'discipline_track', 'discipline_track_clean', 'discipline_results', 'discipline_results_clean'] ? ' active' }}" href="{{ path('inquiry_index') }}">
+                                <span class="sidebar-subnum">3.1</span>
+                                <span>สำนวนสอบสวนทั้งหมด</span>
+                            </a>
+                            {% if is_granted('CASE_CREATE') %}
+                                <a class="sidebar-sublink{{ activeNav == 'inquiry_create' ? ' active' }}" href="{{ path('inquiry_create') }}">
+                                    <span class="sidebar-subnum">3.2</span>
+                                    <span>สร้างสำนวนสอบสวน</span>
+                                </a>
+                            {% endif %}
+                        </div>
+                    </details>
+
+                    {# 4. ติดตามผลและการพิจารณาของ ก.ก. (CSC Tracking & Reporting) #}
+                    <details class="sidebar-group"{{ stage4Active ? ' open' : '' }}>
+                        <summary class="sidebar-group-summary{{ stage4Active ? ' is-current' }}">
+                            <span class="sidebar-stage-num">4</span>
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M9 11l3 3L22 4"/>
+                                <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>
+                            </svg>
+                            <span class="sidebar-group-title">ติดตามผลและการพิจารณาของ ก.ก.</span>
+                            <span class="sidebar-chevron" aria-hidden="true"></span>
+                        </summary>
+                        <div class="sidebar-subnav">
+                            <a class="sidebar-sublink{{ activeNav == 'csc_tracking' ? ' active' }}" href="{{ path('csc_tracking') }}">
+                                <span class="sidebar-subnum">4.1</span>
+                                <span>ติดตามสถานะส่งต่อ ก.ก.</span>
+                            </a>
+                            <a class="sidebar-sublink{{ activeNav == 'csc_penalties' ? ' active' }}" href="{{ path('csc_penalties') }}">
+                                <span class="sidebar-subnum">4.2</span>
+                                <span>รายงานผลและการลงโทษ</span>
+                            </a>
+                        </div>
+                    </details>
+
+                    {# 5. การอุทธรณ์และคดีปกครอง (Appeals & Administrative Court) #}
+                    <details class="sidebar-group"{{ stage5Active ? ' open' : '' }}>
+                        <summary class="sidebar-group-summary{{ stage5Active ? ' is-current' }}">
+                            <span class="sidebar-stage-num">5</span>
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="m16 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/>
+                                <path d="m2 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/>
+                                <path d="M7 21h10"/>
+                                <path d="M12 3v18"/>
+                                <path d="M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2"/>
+                            </svg>
+                            <span class="sidebar-group-title">การอุทธรณ์และคดีปกครอง</span>
+                            <span class="sidebar-chevron" aria-hidden="true"></span>
+                        </summary>
+                        <div class="sidebar-subnav">
+                            <a class="sidebar-sublink{{ activeNav == 'appeals_index' ? ' active' }}" href="{{ path('appeals_index') }}">
+                                <span class="sidebar-subnum">5.1</span>
+                                <span>บันทึกผลอุทธรณ์และคดีปกครอง</span>
+                            </a>
+                        </div>
+                    </details>
+                {% endif %}
+
+                {% if isAdmin %}
+                    <div class="sidebar-section-label">ผู้ดูแลระบบ</div>
+                    <a class="sidebar-link{{ activeNav in ['access_roles', 'access_roles_clean'] ? ' active' }}" href="{{ path('access_roles') }}">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <circle cx="12" cy="12" r="3"/>
+                            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+                        </svg>
+                        <span>ตั้งค่าระบบ</span>
+                    </a>
+                {% endif %}
+            </nav>
         </div>
-    </nav>
-    <main>
-        {% block content %}{% endblock %}
-    </main>
+
+        <div class="sidebar-footer">
+            <span class="sidebar-version">Version 1.0.0</span>
+            {# <span class="sidebar-env-pill"></span> #}
+        </div>
+    </aside>
+
+    <div class="sidebar-backdrop" id="sidebar-backdrop" aria-hidden="true"></div>
+
+    <div class="app-main-col">
+        <header class="topbar">
+            <div class="nav-shell">
+                <div class="topbar-left">
+                    <button type="button" class="sidebar-toggle" id="sidebar-toggle" aria-label="เปิดเมนูนำทาง" aria-controls="app-sidebar" aria-expanded="false">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <line x1="3" y1="6" x2="21" y2="6"/>
+                            <line x1="3" y1="12" x2="21" y2="12"/>
+                            <line x1="3" y1="18" x2="21" y2="18"/>
+                        </svg>
+                    </button>
+                    <div class="topbar-heading">
+                        <nav class="breadcrumbs" aria-label="เส้นทางหน้า">
+                            <a href="{{ role in ['executive', 'unit_head'] ? path('dashboard') : path('case_index') }}">หน้าหลัก</a>
+                            {% block breadcrumb_parents %}{% endblock %}
+                            <span class="breadcrumb-sep" aria-hidden="true">›</span>
+                            <span class="breadcrumb-current" aria-current="page">{% block breadcrumb %}รายการสำนวน{% endblock %}</span>
+                        </nav>
+                        <span class="system-title">{% block page_title %}{{ block('breadcrumb') }}{% endblock %}</span>
+                    </div>
+                </div>
+
+                <div class="nav-account">
+                    {% if canDashboard %}
+                        <a class="topbar-icon-btn" href="{{ path('dashboard') }}#sla-tracker" title="ติดตามกำหนดเวลา (SLA)" aria-label="ติดตามกำหนดเวลา">
+                            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/>
+                                <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>
+                            </svg>
+                            <span class="topbar-dot" aria-hidden="true"></span>
+                        </a>
+                        <span class="topbar-divider" aria-hidden="true"></span>
+                    {% endif %}
+                    <details class="profile-menu">
+                        <summary>
+                            <span class="profile-avatar" aria-hidden="true">
+                                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/>
+                                    <circle cx="12" cy="7" r="4"/>
+                                </svg>
+                            </span>
+                            <span class="profile-text">
+                                <span class="profile-name">{{ app.user.name }}</span>
+                                <span class="profile-unit">{{ userUnit }}</span>
+                            </span>
+                            <span class="profile-caret" aria-hidden="true"></span>
+                        </summary>
+                        <div class="profile-dropdown">
+                            <div class="profile-meta">
+                                <strong>{{ app.user.name }}</strong>
+                                <span>{{ app.user.local and isAdmin ? 'admin' : 'user' }}</span>
+                            </div>
+                            {% if isAdmin %}
+                                <a href="{{ path('access_roles') }}">จัดการสิทธิ์ผู้ใช้</a>
+                            {% endif %}
+                            <a class="profile-logout" href="{{ path('logout') }}">ออกจากระบบ</a>
+                        </div>
+                    </details>
+                </div>
+            </div>
+        </header>
+
+        <main>
+            {% block content %}{% endblock %}
+
+            {# <div class="audit-bar">
+                <div class="audit-bar-text">
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="12" cy="12" r="10"/>
+                        <path d="M12 16v-4"/>
+                        <path d="M12 8h.01"/>
+                    </svg>
+                    <span>การเปลี่ยนแปลงและการกระทำในระบบจะถูกบันทึกเป็นประวัติการแก้ไขสำนวน (Audit Log) โดยอัตโนมัติ</span>
+                </div>
+                <span class="audit-badge">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+                        <path d="m9 12 2 2 4-4"/>
+                    </svg>
+                    มาตรฐานระบบงานวินัย กทม.
+                </span>
+            </div> #}
+        </main>
+
+        <footer class="app-footer">
+            © 2026 กรุงเทพมหานคร (Bangkok Metropolitan Administration) — ระบบติดตามสำนวนวินัย
+        </footer>
+    </div>
+
     <script src="{{ asset('assets/flatpickr-4.6.13.min.js') }}"></script>
     <script src="{{ asset('assets/flatpickr-4.6.13-th.js') }}"></script>
     <script>
-        if (typeof flatpickr === 'function') {
+        (() => {
+            const toggle = document.getElementById("sidebar-toggle");
+            const backdrop = document.getElementById("sidebar-backdrop");
+            const close = () => {
+                document.body.classList.remove("sidebar-open");
+                toggle?.setAttribute("aria-expanded", "false");
+            };
+            toggle?.addEventListener("click", () => {
+                const open = document.body.classList.toggle("sidebar-open");
+                toggle.setAttribute("aria-expanded", open ? "true" : "false");
+            });
+            backdrop?.addEventListener("click", close);
+            document.addEventListener("keydown", (e) => {
+                if (e.key === "Escape") close();
+            });
+        })();
+        if (typeof flatpickr === "function") {
             const displayYear = (_, __, picker) => {
                 const field = picker.currentYearElement;
-                let label = field.parentNode.querySelector('output');
+                let label = field.parentNode.querySelector("output");
                 if (!label) {
                     // Flatpickr reads the Gregorian input to step the year. Keep its display separate.
                     field.hidden = true;
-                    label = document.createElement('output');
-                    label.setAttribute('aria-label', 'ปี พ.ศ.');
+                    label = document.createElement("output");
+                    label.setAttribute("aria-label", "ปี พ.ศ.");
                     field.after(label);
                 }
                 label.value = String(picker.currentYear + 543);
             };
-            flatpickr('input[type=date]:not([name=start_date])', {
-                locale: 'th',
-                dateFormat: 'Y-m-d',
+            flatpickr("input[type=date]:not([name=start_date])", {
+                locale: "th",
+                dateFormat: "Y-m-d",
                 altInput: true,
-                altFormat: 'j F Y',
+                altFormat: "j F Y",
                 disableMobile: true,
                 formatDate(date, format, locale) {
-                    if (format === 'j F Y') {
-                        return date.getDate() + ' ' + locale.months.longhand[date.getMonth()] + ' ' + (date.getFullYear() + 543);
+                    if (format === "j F Y") {
+                        return (
+                            date.getDate() +
+                            " " +
+                            locale.months.longhand[date.getMonth()] +
+                            " " +
+                            (date.getFullYear() + 543)
+                        );
                     }
                     return flatpickr.formatDate(date, format, locale);
                 },
                 onReady: displayYear,
                 onOpen: displayYear,
                 onMonthChange: displayYear,
-                onYearChange: displayYear
+                onYearChange: displayYear,
             });
         }
     </script>

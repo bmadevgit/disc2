@@ -21,7 +21,13 @@ final class SubjectWriteController extends AbstractController
     {
         $fields = $this->form->caseFields($input, false);
         $subjects = $this->form->subjectRows($input['subjects'] ?? [], $this->isGranted(SubjectIdentityVoter::VIEW, $id));
-        $this->update->run($user, $id, $fields, $subjects);
+        $this->update->run($user, $id, $fields, $subjects, $this->form->intakeDetail($input));
+        if (($input['return_to'] ?? '') === 'case_index') {
+            return $this->redirectToRoute('case_index', ['saved'=>1]);
+        }
+        if (($input['return_to'] ?? '') === 'case_intake') {
+            return $this->redirectToRoute('case_intake_view', ['id'=>$id, 'saved'=>1]);
+        }
         return $this->redirectToRoute('case_detail', ['id'=>$id, 'page'=>1, 'saved'=>1]);
     }
 }

@@ -23,7 +23,10 @@ final class CaseWriteController extends AbstractController
         try {
             if ($action === 'create_case') {
                 $this->denyAccessUnlessGranted(CaseVoter::CREATE);
-                $id = $create->run($user, $form->caseFields($input, true));
+                $id = $create->run($user, $form->caseFields($input, true), $form->intakeDetail($input));
+                if (($input['return_to'] ?? '') === 'case_index') {
+                    return $this->redirectToRoute('case_index', ['saved'=>1]);
+                }
                 return $this->redirectToRoute('case_detail', ['id'=>$id, 'page'=>1, 'saved'=>1]);
             }
             $id = CaseVoter::caseId($input['case_id'] ?? null);

@@ -1,26 +1,48 @@
 {% extends 'base.html.twig' %}
-{% block title %}เข้าสู่ระบบ · DISC2{% endblock %}
+{% block title %}เข้าสู่ระบบ · BMA DCTS{% endblock %}
 {% block head %}
     <meta name="robots" content="noindex,nofollow">
-    {% if not demo %}<link rel="stylesheet" href="{{ asset('assets/login.css') }}">{% endif %}
+    <link rel="stylesheet" href="{{ asset('assets/login.css') }}">
 {% endblock %}
 {% block body %}
 {% if demo %}
 <main class="card">
-    <h1>เข้าสู่ระบบทดสอบ DISC2</h1>
-    <p>ใช้บัญชีสมมติใน <code>runtime/demo-accounts.json</code> ของสำเนานี้</p>
+    <div class="logo">
+        <div class="icon" aria-hidden="true">
+            <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+                <path d="m9 12 2 2 4-4"/>
+            </svg>
+        </div>
+        <span class="org-kicker">กทม · BMA DCTS</span>
+        <h1>เข้าสู่ระบบทดสอบ DISC2</h1>
+        <p>ระบบติดตามสำนวนวินัย กรุงเทพมหานคร</p>
+    </div>
+    <p class="demo-hint">ใช้บัญชีสมมติใน <code>runtime/demo-accounts.json</code> ของสำเนานี้</p>
     {% if error %}<p class="notice danger" role="alert">{{ error }}</p>{% endif %}
     <form method="post">
         <input type="hidden" name="csrf" value="{{ csrf_token('disc2_form') }}">
-        <p><label>ชื่อบัญชี<input name="username" value="{{ username }}" autocomplete="username" required></label></p>
-        <p><label>รหัสผ่าน<input name="password" type="password" autocomplete="current-password" required></label></p>
+        <div class="field">
+            <label for="demo-username">ชื่อบัญชี</label>
+            <input id="demo-username" name="username" value="{{ username }}" autocomplete="username" required>
+        </div>
+        <div class="field">
+            <label for="demo-password">รหัสผ่าน</label>
+            <input id="demo-password" name="password" type="password" autocomplete="current-password" required>
+        </div>
         <button class="btn green" type="submit">เข้าสู่ระบบ</button>
     </form>
 </main>
 {% else %}
 <main class="card">
     <div class="logo">
-        <div class="icon" aria-hidden="true">⚖</div>
+        <div class="icon" aria-hidden="true">
+            <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+                <path d="m9 12 2 2 4-4"/>
+            </svg>
+        </div>
+        <span class="org-kicker">กทม · BMA DCTS</span>
         <h1>ระบบสำนวนวินัย</h1>
         <p id="login-mode-description">{{ mode == 'bma' ? 'เข้าสู่ระบบด้วย BMA Mail' : 'เข้าสู่ระบบสำหรับผู้ดูแลระบบ' }}</p>
     </div>
@@ -75,4 +97,5 @@
     </form>
 </main>
 {% endif %}
+<footer class="auth-footer">© 2026 กรุงเทพมหานคร (Bangkok Metropolitan Administration) — ระบบติดตามสำนวนวินัย</footer>
 {% endblock %}

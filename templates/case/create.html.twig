@@ -1,0 +1,727 @@
+{% extends 'layout.html.twig' %}
+{% set isEdit = (mode ?? 'create') == 'edit' %}
+{% set canEdit = edit ?? true %}
+{% block title %}{{ isEdit ? ('ข้อมูลเรื่อง ' ~ intake.case_number ~ ' · ทะเบียนเรื่อง') : '1.2 รับเรื่อง · ทะเบียนเรื่อง' }} · BMA DCTS{% endblock %}
+{% block breadcrumb_parents %}<span class="breadcrumb-sep" aria-hidden="true">›</span><a href="{{ path('case_index') }}">1. ทะเบียนเรื่อง</a>{% if isEdit %}<span class="breadcrumb-sep" aria-hidden="true">›</span><a href="{{ path('case_index') }}">1.1 เรื่องทั้งหมด</a>{% endif %}{% endblock %}
+{% block breadcrumb %}{{ isEdit ? intake.case_number : '1.2 รับเรื่อง' }}{% endblock %}
+{% block page_title %}{{ isEdit ? ('ทะเบียนเรื่อง — ดู / แก้ไขเรื่อง ' ~ intake.case_number) : 'ทะเบียนเรื่อง — รับเรื่อง' }}{% endblock %}
+{% block nav_active %}{{ isEdit ? 'case_intake_view' : 'case_create' }}{% endblock %}
+{% block content %}
+    {% set agencyGroups = constant('App\\Domain\\CaseFile\\BmaAgency::GROUPS') %}
+    {% set allAgencyNames = [] %}
+    {% for groupAgencies in agencyGroups %}
+        {% for ag in groupAgencies %}
+            {% set allAgencyNames = allAgencyNames|merge([ag.name]) %}
+        {% endfor %}
+    {% endfor %}
+    {% set sourceOptions = [
+        'ผู้ร้องเรียน',
+        'ผู้บังคับบัญชาตรวจพบเอง',
+        'หน่วยงานภายในกรุงเทพมหานคร',
+        'ป.ป.ช.',
+        'ป.ป.ท.',
+        'สตง.',
+        'อื่น ๆ'
+    ] %}
+    {% set savedSources = intake.sources is defined and intake.sources|length > 0 ? intake.sources : [{
+        'source_type': '',
+        'source_other': '',
+        'doc_number': '',
+        'doc_date': '',
+        'urgency_level': 'ปกติ',
+        'confidentiality_level': 'ปกติ'
+    }] %}
+
+    {% if app.request.query.has('saved') %}
+        <div class="notice">บันทึกการแก้ไขข้อมูลเรื่องเรียบร้อยแล้ว</div>
+    {% endif %}
+
+    <form id="new-case-form" method="post" action="{{ path('case_save') }}" class="intake-form" novalidate>
+        <input type="hidden" name="csrf" value="{{ csrf_token('disc2_form') }}">
+        <input type="hidden" name="action" value="{{ isEdit ? 'save_page1' : 'create_case' }}">
+        {% if isEdit %}
+            <input type="hidden" name="case_id" value="{{ caseId }}">
+            <input type="hidden" name="return_to" value="case_intake">
+        {% else %}
+            <input type="hidden" name="return_to" value="case_index">
+        {% endif %}
+        <input type="hidden" id="responsible-unit-hidden" name="responsible_unit" value="{{ intake.responsible_unit ?: (app.user.scope.unit ?: app.user.sessionUnit) }}">
+        <input type="hidden" id="unit-level2-hidden" name="unit_level2" value="{{ intake.unit_level2 ?? '' }}">
+        <input type="hidden" id="primary-source-hidden" name="source_type" value="{{ savedSources[0].source_type ?? '' }}">
+        <input type="hidden" id="primary-source-other-hidden" name="source_other" value="{{ savedSources[0].source_other ?? '' }}">
+
+        {# <div class="notice info" style="margin-bottom:0;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px">
+            <span>
+                {% if isEdit %}
+                    <strong>ทะเบียนเรื่อง ({{ intake.case_number }}):</strong> ตรวจสอบหรือแก้ไขข้อมูลเรื่อง หน่วยงานผู้รับผิดชอบ และเอกสารต้นเรื่อง
+                {% else %}
+                    <strong>ขั้นตอนที่ 1 (ทะเบียนเรื่อง — Intake):</strong> บันทึกเฉพาะข้อมูลเรื่อง หน่วยงานผู้รับผิดชอบ และเอกสารต้นเรื่อง (การระบุประเภทสำนวนและผู้ถูกกล่าวหาจะดำเนินการใน <strong>เมนู 2: สำนวนสืบสวน</strong>)
+                {% endif %}
+            </span>
+            {% if isEdit %}
+                <span class="pill {{ canEdit ? 'workflow-clear' : 'readonly' }}">{{ canEdit ? 'แก้ไขได้' : 'อ่านอย่างเดียว' }}</span>
+            {% endif %}
+        </div> #}
+
+        {# <div id="intake-validation-summary" class="notice danger" role="alert" hidden></div> #}
+
+        {# =====================================================
+           ส่วนที่ 1: ข้อมูลเรื่อง (Case Information)
+           ===================================================== #}
+        <section id="new" class="card" tabindex="-1">
+            <div class="card-header">
+                <div>
+                    <h2 class="section-title">
+                        <span class="intake-section-badge">ส่วนที่ 1</span>
+                        ข้อมูลเรื่อง (Case Information)
+                    </h2>
+                    {# <p id="new-case-status" class="card-subtitle" aria-live="polite">ตรวจสอบรหัสเรื่องอัตโนมัติ และระบุชื่อเรื่อง/สรุปย่อสำหรับค้นหา</p> #}
+                </div>
+            </div>
+
+            <div class="intake-grid-2">
+                <div class="intake-field wide">
+                    <div class="intake-label-row">
+                        <label for="case-number-input">รหัสเรื่อง (อัตโนมัติ)</label>
+                        {# <span class="auto-badge">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M12 2v4"/><path d="m16.2 7.8 2.9-2.9"/><path d="M18 12h4"/>
+                                <path d="m16.2 16.2 2.9 2.9"/><path d="M12 18v4"/><path d="m4.9 19.1 2.9-2.9"/>
+                                <path d="M2 12h4"/><path d="m4.9 4.9 2.9 2.9"/>
+                            </svg>
+                            สร้างเลขอัตโนมัติ
+                        </span> #}
+                    </div>
+                    <div class="intake-code-wrap">
+                        <input
+                            id="case-number-input"
+                            name="case_number"
+                            type="text"
+                            class="intake-code-input tabular"
+                            value="{{ intake.case_number ?: generatedCode }}"
+                            readonly
+                        >
+                        <span class="pill workflow-clear intake-code-pill">Auto-generated</span>
+                    </div>
+
+                    {# ซ่อนคำอธิบายโครงสร้างรหัสเรื่องไว้ก่อนตามข้อกำหนด #}
+                </div>
+
+                <div class="intake-field wide">
+                    <label for="case-title-input">ชื่อหรือสรุปโดยย่อ <span class="required-mark">*</span></label>
+                    <input
+                        id="case-title-input"
+                        type="text"
+                        name="preliminary_allegation"
+                        value="{{ intake.preliminary_allegation ?? '' }}"
+                        placeholder="ระบุชื่อเรื่องหรือสรุปโดยย่อ (ไม่ระบุชื่อผู้ถูกกล่าวหาในนี้)"
+                        required
+                        {{ not canEdit ? 'disabled' : '' }}
+                    >
+                    <span class="field-help">ใช้แสดงในทะเบียนเรื่องและสำหรับค้นหาเรื่อง</span>
+                </div>
+            </div>
+        </section>
+
+        {# =====================================================
+           ส่วนที่ 2: หน่วยงานผู้รับผิดชอบ (Responsible Agency)
+           ===================================================== #}
+        <section class="card">
+            <div class="card-header">
+                <div>
+                    <h2 class="section-title">
+                        <span class="intake-section-badge">ส่วนที่ 2</span>
+                        หน่วยงานผู้รับผิดชอบ (Responsible Agency)
+                    </h2>
+                    <p class="card-subtitle">เลือกโครงสร้างหน่วยงานผู้รับผิดชอบตามลำดับชั้น และระบุวันที่รับ/ทราบเรื่อง</p>
+                </div>
+            </div>
+
+            <div class="intake-grid-2">
+                <div class="intake-field">
+                    <label for="agency-level1">หน่วยงาน <span class="required-mark">*</span></label>
+                    <select id="agency-level1" name="agency_level1" required {{ not canEdit ? 'disabled' : '' }}>
+                        <option value="">-- เลือกหน่วยงาน --</option>
+                        {% if intake.agency_level1 and intake.agency_level1 not in allAgencyNames %}
+                            <option value="{{ intake.agency_level1 }}" selected>{{ intake.agency_level1 }}</option>
+                        {% endif %}
+                        {% for groupLabel, groupAgencies in agencyGroups %}
+                            <optgroup label="{{ groupLabel }}">
+                                {% for agency in groupAgencies %}
+                                    <option value="{{ agency.name }}" data-code="{{ agency.code }}" data-abbr="{{ agency.abbr }}" {{ intake.agency_level1 == agency.name ? 'selected' : '' }}>{{ agency.name }} ({{ agency.abbr }})</option>
+                                {% endfor %}
+                            </optgroup>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="intake-field">
+                    <label for="agency-bureau">สำนักงาน/กอง <span class="required-mark">*</span></label>
+                    <input
+                        id="agency-bureau"
+                        type="text"
+                        name="agency_bureau"
+                        value="{{ intake.agency_bureau ?? '' }}"
+                        placeholder="ระบุชื่อสำนักงาน/กอง"
+                        required
+                        {{ not canEdit ? 'disabled' : '' }}
+                    >
+                </div>
+
+                <div class="intake-field">
+                    <label for="agency-division">ส่วน <span class="optional-tag"></span></label>
+                    <input
+                        id="agency-division"
+                        type="text"
+                        name="agency_division"
+                        value="{{ intake.agency_division ?? '' }}"
+                        placeholder="ระบุชื่อส่วน (ถ้ามี)"
+                        {{ not canEdit ? 'disabled' : '' }}
+                    >
+                </div>
+
+                <div class="intake-field">
+                    <label for="agency-section">ฝ่าย/กลุ่มงาน <span class="optional-tag"></span></label>
+                    <input
+                        id="agency-section"
+                        type="text"
+                        name="agency_section"
+                        value="{{ intake.agency_section ?? '' }}"
+                        placeholder="ระบุชื่อฝ่าย/กลุ่มงาน"
+                        {{ not canEdit ? 'disabled' : '' }}
+                    >
+                </div>
+
+                <div class="intake-field">
+                    <label for="received-date">วันที่รับเรื่อง <span class="required-mark">*</span></label>
+                    <input
+                        id="received-date"
+                        type="date"
+                        name="received_date"
+                        value="{{ intake.received_date ?? '' }}"
+                        required
+                        {{ not canEdit ? 'disabled' : '' }}
+                    >
+                    {# <span class="field-help">วันลงรับสารบรรณประจำหน่วยงานผู้รับผิดชอบ (ใช้เป็นจุดเริ่มต้นนับกรอบเวลา SLA)</span> #}
+                </div>
+
+                <div class="intake-field">
+                    <label for="bma-received-date">วันที่กรุงเทพมหานครรับหรือทราบเรื่อง <span class="required-mark">*</span></label>
+                    <input
+                        id="bma-received-date"
+                        type="date"
+                        name="bma_received_date"
+                        value="{{ intake.bma_received_date ?? '' }}"
+                        required
+                        {{ not canEdit ? 'disabled' : '' }}
+                    >
+                    {# <span class="field-help">ระบุวันที่ปรากฏในระบบสารบรรณกลาง กทม. หรือวันที่ผู้บังคับบัญชารับทราบ</span> #}
+                </div>
+            </div>
+        </section>
+
+        {# =====================================================
+           ส่วนที่ 3: ต้นเรื่อง (One-to-Many Repeatable List)
+           ===================================================== #}
+        <section class="card" aria-labelledby="sources-section-title">
+            <div class="card-header">
+                <div>
+                    <h2 id="sources-section-title" class="section-title">
+                        <span class="intake-section-badge">ส่วนที่ 3</span>
+                        ต้นเรื่อง
+                    </h2>
+                    <p class="card-subtitle">บันทึกแหล่งที่มา เลขที่หนังสือ วันที่หนังสือ ชั้นความเร็ว และชั้นความลับ</p>
+                </div>
+                {% if canEdit %}
+                    <button type="button" class="btn small secondary" id="add-source-doc">＋ เพิ่มเรื่อง</button>
+                {% endif %}
+            </div>
+
+            <div id="source-docs-list" class="repeatable-list" data-next-index="{{ savedSources|length }}">
+                {% for src in savedSources %}
+                    {% set rowIndex = loop.index0 %}
+                    {% set srcType = src.source_type ?? '' %}
+                    {% set srcUrgency = src.urgency_level ?? 'ปกติ' %}
+                    {% set srcConf = src.confidentiality_level ?? 'ปกติ' %}
+                    {% set isOtherSrc = srcType in ['อื่น ๆ', 'อื่นๆ'] %}
+                    <div class="repeatable-item" data-source-row="{{ rowIndex }}">
+                        <div class="repeatable-item-head">
+                            <h3 class="repeatable-item-title">
+                                <span class="title-accent" aria-hidden="true"></span>
+                                <span data-row-label>เรื่องที่ {{ loop.index }}</span>
+                            </h3>
+                            {% if canEdit %}
+                                <button type="button" class="btn small gray" data-remove-source{{ savedSources|length <= 1 ? ' hidden' : '' }}>ลบรายการ</button>
+                            {% endif %}
+                        </div>
+
+                        <div class="intake-grid-3">
+                            <div class="intake-field">
+                                <label>แหล่งที่มา <span class="required-mark">*</span></label>
+                                <select name="sources[{{ rowIndex }}][source_type]" data-source-type required {{ not canEdit ? 'disabled' : '' }}>
+                                    <option value="">-- เลือกแหล่งที่มา --</option>
+                                    {% if srcType and srcType not in sourceOptions %}
+                                        <option value="{{ srcType }}" selected>{{ srcType }}</option>
+                                    {% endif %}
+                                    {% for source in sourceOptions %}
+                                        <option value="{{ source }}" {{ srcType == source ? 'selected' : '' }}>{{ source }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+
+                            <div class="intake-field" data-source-other-wrap{{ not isOtherSrc ? ' hidden' : '' }}>
+                                <label>ระบุแหล่งที่มาอื่น <span class="required-mark">*</span></label>
+                                <input type="text" name="sources[{{ rowIndex }}][source_other]" value="{{ src.source_other ?? '' }}" data-source-other placeholder="โปรดระบุรายละเอียดแหล่งที่มาอื่น" {{ isOtherSrc ? 'required' : '' }} {{ not canEdit ? 'disabled' : '' }}>
+                            </div>
+
+                            <div class="intake-field">
+                                <label>เลขที่หนังสือ <span class="optional-tag">(ไม่บังคับ)</span></label>
+                                <input type="text" name="sources[{{ rowIndex }}][doc_number]" value="{{ src.doc_number ?? '' }}" placeholder="เช่น กท 0403/1429" {{ not canEdit ? 'disabled' : '' }}>
+                            </div>
+
+                            <div class="intake-field">
+                                <label>วันที่หนังสือ <span class="optional-tag">(ไม่บังคับ)</span></label>
+                                <input type="date" name="sources[{{ rowIndex }}][doc_date]" value="{{ src.doc_date ?? '' }}" data-source-date {{ not canEdit ? 'disabled' : '' }}>
+                            </div>
+
+                        </div>
+
+                        <div class="intake-grid-2" style="margin-top: 14px">
+                            <div class="intake-field">
+                                <label>ชั้นความเร็ว <span class="optional-tag">(ไม่บังคับ)</span></label>
+                                <div class="segmented-control" role="radiogroup" aria-label="ชั้นความเร็ว">
+                                    {% for opt in [
+                                        {val: 'ปกติ', tone: ''},
+                                        {val: 'ด่วน', tone: ''},
+                                        {val: 'ด่วนมาก', tone: ' tone-warn'},
+                                        {val: 'ด่วนที่สุด', tone: ' tone-danger'}
+                                    ] %}
+                                        <label class="segmented-option{{ opt.tone }}">
+                                            <input type="radio" name="sources[{{ rowIndex }}][urgency_level]" value="{{ opt.val }}" {{ srcUrgency == opt.val ? 'checked' : '' }} {{ not canEdit ? 'disabled' : '' }}>
+                                            <span>{{ opt.val }}</span>
+                                        </label>
+                                    {% endfor %}
+                                </div>
+                            </div>
+
+                            <div class="intake-field">
+                                <label>ชั้นความลับ <span class="optional-tag">(ไม่บังคับ)</span></label>
+                                <div class="segmented-control" role="radiogroup" aria-label="ชั้นความลับ">
+                                    {% for opt in [
+                                        {val: 'ปกติ', tone: ''},
+                                        {val: 'ลับ', tone: ''},
+                                        {val: 'ลับมาก', tone: ' tone-warn'},
+                                        {val: 'ลับที่สุด', tone: ' tone-danger'}
+                                    ] %}
+                                        <label class="segmented-option{{ opt.tone }}">
+                                            <input type="radio" name="sources[{{ rowIndex }}][confidentiality_level]" value="{{ opt.val }}" {{ srcConf == opt.val ? 'checked' : '' }} {{ not canEdit ? 'disabled' : '' }}>
+                                            <span>{{ opt.val }}</span>
+                                        </label>
+                                    {% endfor %}
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                {% endfor %}
+            </div>
+
+            {% if canEdit %}
+                <template id="source-doc-template">
+                    <div class="repeatable-item" data-source-row="__INDEX__">
+                        <div class="repeatable-item-head">
+                            <h3 class="repeatable-item-title">
+                                <span class="title-accent" aria-hidden="true"></span>
+                                <span data-row-label>ต้นเรื่อง</span>
+                            </h3>
+                            <button type="button" class="btn small gray" data-remove-source>ลบรายการ</button>
+                        </div>
+
+                        <div class="intake-grid-3">
+                            <div class="intake-field">
+                                <label>แหล่งที่มา <span class="required-mark">*</span></label>
+                                <select name="sources[__INDEX__][source_type]" data-source-type required>
+                                    <option value="">-- เลือกแหล่งที่มา --</option>
+                                    {% for source in sourceOptions %}
+                                        <option value="{{ source }}">{{ source }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+
+                            <div class="intake-field">
+                                <label>เลขที่หนังสือ <span class="optional-tag">(ไม่บังคับ)</span></label>
+                                <input type="text" name="sources[__INDEX__][doc_number]" placeholder="เช่น กท 0403/1429">
+                            </div>
+
+                            <div class="intake-field">
+                                <label>วันที่หนังสือ <span class="optional-tag">(ไม่บังคับ)</span></label>
+                                <input type="date" name="sources[__INDEX__][doc_date]" data-source-date>
+                            </div>
+
+                            <div class="intake-field wide" data-source-other-wrap hidden>
+                                <label>ระบุแหล่งที่มาอื่น <span class="required-mark">*</span></label>
+                                <input type="text" name="sources[__INDEX__][source_other]" data-source-other placeholder="โปรดระบุรายละเอียดแหล่งที่มาอื่น">
+                            </div>
+                        </div>
+
+                        <div class="intake-grid-2" style="margin-top: 14px">
+                            <div class="intake-field">
+                                <label>ชั้นความเร็ว <span class="optional-tag">(ไม่บังคับ)</span></label>
+                                <div class="segmented-control" role="radiogroup" aria-label="ชั้นความเร็ว">
+                                    <label class="segmented-option">
+                                        <input type="radio" name="sources[__INDEX__][urgency_level]" value="ปกติ" checked>
+                                        <span>ปกติ</span>
+                                    </label>
+                                    <label class="segmented-option">
+                                        <input type="radio" name="sources[__INDEX__][urgency_level]" value="ด่วน">
+                                        <span>ด่วน</span>
+                                    </label>
+                                    <label class="segmented-option tone-warn">
+                                        <input type="radio" name="sources[__INDEX__][urgency_level]" value="ด่วนมาก">
+                                        <span>ด่วนมาก</span>
+                                    </label>
+                                    <label class="segmented-option tone-danger">
+                                        <input type="radio" name="sources[__INDEX__][urgency_level]" value="ด่วนที่สุด">
+                                        <span>ด่วนที่สุด</span>
+                                    </label>
+                                </div>
+                            </div>
+
+                            <div class="intake-field">
+                                <label>ชั้นความลับ <span class="optional-tag">(ไม่บังคับ)</span></label>
+                                <div class="segmented-control" role="radiogroup" aria-label="ชั้นความลับ">
+                                    <label class="segmented-option">
+                                        <input type="radio" name="sources[__INDEX__][confidentiality_level]" value="ปกติ" checked>
+                                        <span>ปกติ</span>
+                                    </label>
+                                    <label class="segmented-option">
+                                        <input type="radio" name="sources[__INDEX__][confidentiality_level]" value="ลับ">
+                                        <span>ลับ</span>
+                                    </label>
+                                    <label class="segmented-option tone-warn">
+                                        <input type="radio" name="sources[__INDEX__][confidentiality_level]" value="ลับมาก">
+                                        <span>ลับมาก</span>
+                                    </label>
+                                    <label class="segmented-option tone-danger">
+                                        <input type="radio" name="sources[__INDEX__][confidentiality_level]" value="ลับที่สุด">
+                                        <span>ลับที่สุด</span>
+                                    </label>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </template>
+            {% endif %}
+        </section>
+
+        {# ปิดฟังก์ชัน มาตรการคุ้มครองผู้แจ้งเบาะแส / ปิดบังชื่อผู้ร้องเรียน (Whistleblower Protection) ไว้ก่อน #}
+
+        {# =====================================================
+           Action Footer
+           ===================================================== #}
+        <section class="card intake-actions-bar">
+            <span class="save-help">
+                {% if canEdit %}
+                    ช่องที่มีเครื่องหมาย <span class="required-mark">*</span> จำเป็นต้องกรอกให้ครบถ้วนก่อนบันทึก
+                {% else %}
+                    โหมดอ่านอย่างเดียว — ท่านไม่มีสิทธิ์แก้ไขข้อมูลเรื่องนี้
+                {% endif %}
+            </span>
+            <div class="actions" style="margin-top: 0">
+                <a class="btn gray" href="{{ path('case_index') }}">{{ isEdit ? '← กลับหน้ารายการเรื่องทั้งหมด' : 'ยกเลิก' }}</a>
+                {% if canEdit %}
+                    <button type="submit" class="btn green" id="create-case-button">{{ isEdit ? 'บันทึกการแก้ไข' : 'บันทึกรับเรื่อง' }}</button>
+                {% endif %}
+            </div>
+        </section>
+    </form>
+
+    <script>
+        (() => {
+            const isEditMode = {{ isEdit ? 'true' : 'false' }};
+            const canEdit = {{ canEdit ? 'true' : 'false' }};
+            const form = document.getElementById('new-case-form');
+            const summary = document.getElementById('intake-validation-summary');
+            const status = document.getElementById('new-case-status');
+            const submitBtn = document.getElementById('create-case-button');
+
+            const codeInput = document.getElementById('case-number-input');
+            const level1 = document.getElementById('agency-level1');
+            const bureau = document.getElementById('agency-bureau');
+            const division = document.getElementById('agency-division');
+            const section = document.getElementById('agency-section');
+            const hiddenUnit = document.getElementById('responsible-unit-hidden');
+            const hiddenLevel2 = document.getElementById('unit-level2-hidden');
+            const primarySourceHidden = document.getElementById('primary-source-hidden');
+            const primarySourceOtherHidden = document.getElementById('primary-source-other-hidden');
+            const receivedDate = document.getElementById('received-date');
+            const bmaReceivedDate = document.getElementById('bma-received-date');
+
+            const sourceList = document.getElementById('source-docs-list');
+            const sourceTemplate = document.getElementById('source-doc-template');
+            const addSourceBtn = document.getElementById('add-source-doc');
+
+            const codePrefix = {{ codeParts.agency|json_encode|raw }};
+            let currentYear = {{ codeParts.year|json_encode|raw }};
+            let currentMonth = {{ codeParts.month|json_encode|raw }};
+            const currentSeq = {{ codeParts.sequence|json_encode|raw }};
+
+            function refreshAutoCode() {
+                if (isEditMode) return;
+                codeInput.value = `${codePrefix}-${currentYear}${currentMonth}-${currentSeq}`;
+            }
+
+            function syncAgencyHidden() {
+                const agency = level1.value.trim();
+                const bureauVal = bureau.value.trim();
+                if (agency) {
+                    hiddenUnit.value = bureauVal ? `${agency} / ${bureauVal}` : agency;
+                }
+                const subParts = [division.value.trim(), section.value.trim()].filter(Boolean);
+                hiddenLevel2.value = subParts.join(' · ');
+            }
+
+            function isOtherSource(value) {
+                return value === 'อื่น ๆ' || value === 'อื่นๆ';
+            }
+
+            function syncSourceOtherForRow(row) {
+                const sel = row.querySelector('[data-source-type]');
+                const wrap = row.querySelector('[data-source-other-wrap]');
+                const input = row.querySelector('[data-source-other]');
+                if (!sel || !wrap || !input) return;
+                const show = isOtherSource(sel.value);
+                wrap.hidden = !show;
+                input.required = show && canEdit;
+                if (!show) {
+                    input.value = '';
+                    clearFieldError(input);
+                }
+            }
+
+            function syncPrimarySource() {
+                const firstRow = sourceList.querySelector('[data-source-row]');
+                const firstSource = firstRow?.querySelector('[data-source-type]');
+                const firstOther = firstRow?.querySelector('[data-source-other]');
+                primarySourceHidden.value = firstSource ? firstSource.value : '';
+                primarySourceOtherHidden.value = (firstSource && isOtherSource(firstSource.value) && firstOther)
+                    ? firstOther.value.trim()
+                    : '';
+            }
+
+            function initDatePicker(input) {
+                if (typeof flatpickr !== 'function' || input._flatpickr) return;
+                const displayYear = (_, __, picker) => {
+                    const field = picker.currentYearElement;
+                    let label = field.parentNode.querySelector('output');
+                    if (!label) {
+                        field.hidden = true;
+                        label = document.createElement('output');
+                        label.setAttribute('aria-label', 'ปี พ.ศ.');
+                        field.after(label);
+                    }
+                    label.value = String(picker.currentYear + 543);
+                };
+                const instance = flatpickr(input, {
+                    locale: 'th',
+                    dateFormat: 'Y-m-d',
+                    altInput: true,
+                    altFormat: 'j F Y',
+                    disableMobile: true,
+                    formatDate(date, format, locale) {
+                        if (format === 'j F Y') {
+                            return date.getDate() + ' ' + locale.months.longhand[date.getMonth()] + ' ' + (date.getFullYear() + 543);
+                        }
+                        return flatpickr.formatDate(date, format, locale);
+                    },
+                    onReady: displayYear,
+                    onOpen: displayYear,
+                    onMonthChange: displayYear,
+                    onYearChange: displayYear
+                });
+                if (instance.altInput) {
+                    instance.altInput.placeholder = 'เลือกวันที่ (วัน เดือน พ.ศ.)';
+                }
+            }
+
+            function renumberSources() {
+                const rows = Array.from(sourceList.querySelectorAll('[data-source-row]'));
+                rows.forEach((row, idx) => {
+                    const title = row.querySelector('[data-row-label]');
+                    if (title) title.textContent = `ต้นเรื่องที่ ${idx + 1}`;
+                    const removeBtn = row.querySelector('[data-remove-source]');
+                    if (removeBtn) removeBtn.hidden = rows.length <= 1;
+                    syncSourceOtherForRow(row);
+                });
+                syncPrimarySource();
+            }
+
+            addSourceBtn?.addEventListener('click', () => {
+                if (!sourceTemplate) return;
+                const index = Number(sourceList.dataset.nextIndex || '1');
+                sourceList.dataset.nextIndex = String(index + 1);
+                const html = sourceTemplate.innerHTML.replaceAll('__INDEX__', String(index));
+                const wrapper = document.createElement('div');
+                wrapper.innerHTML = html.trim();
+                const row = wrapper.firstElementChild;
+                sourceList.appendChild(row);
+                const dateEl = row.querySelector('[data-source-date]');
+                if (dateEl) initDatePicker(dateEl);
+                renumberSources();
+            });
+
+            sourceList.addEventListener('click', (e) => {
+                const btn = e.target.closest('[data-remove-source]');
+                if (!btn) return;
+                const rows = sourceList.querySelectorAll('[data-source-row]');
+                if (rows.length <= 1) return;
+                btn.closest('[data-source-row]')?.remove();
+                renumberSources();
+            });
+
+            sourceList.addEventListener('change', (e) => {
+                if (e.target.matches('[data-source-type]')) {
+                    clearFieldError(e.target);
+                    const row = e.target.closest('[data-source-row]');
+                    if (row) syncSourceOtherForRow(row);
+                    syncPrimarySource();
+                }
+            });
+
+            sourceList.addEventListener('input', (e) => {
+                if (e.target.matches('[data-source-other]')) {
+                    clearFieldError(e.target);
+                    syncPrimarySource();
+                }
+            });
+
+            renumberSources();
+
+            level1.addEventListener('change', () => {
+                clearFieldError(level1);
+                syncAgencyHidden();
+            });
+            bureau.addEventListener('input', () => {
+                clearFieldError(bureau);
+                syncAgencyHidden();
+            });
+            division.addEventListener('input', syncAgencyHidden);
+            section.addEventListener('input', syncAgencyHidden);
+
+            receivedDate.addEventListener('change', () => {
+                clearFieldError(receivedDate);
+                if (!isEditMode) {
+                    const m = /^(\d{4})-(\d{2})-\d{2}$/.exec(receivedDate.value);
+                    if (m) {
+                        currentYear = String(Number(m[1]) + 543);
+                        currentMonth = m[2];
+                    } else {
+                        currentYear = {{ codeParts.year|json_encode|raw }};
+                        currentMonth = {{ codeParts.month|json_encode|raw }};
+                    }
+                    refreshAutoCode();
+                }
+            });
+
+            bmaReceivedDate.addEventListener('change', () => clearFieldError(bmaReceivedDate));
+
+            window.addEventListener('DOMContentLoaded', () => {
+                for (const input of form.querySelectorAll('input[type="hidden"].flatpickr-input, input[type="date"]')) {
+                    const alt = input._flatpickr?.altInput;
+                    if (alt) {
+                        alt.placeholder = 'เลือกวันที่ (วัน เดือน พ.ศ.)';
+                        if (!canEdit) alt.disabled = true;
+                        alt.addEventListener('change', () => clearFieldError(input));
+                    }
+                }
+            });
+
+            function visibleControl(el) {
+                return el._flatpickr?.altInput || el;
+            }
+
+            function clearFieldError(el) {
+                const target = visibleControl(el);
+                target.classList.remove('is-invalid');
+                target.removeAttribute('aria-invalid');
+                const field = el.closest('.intake-field');
+                field?.querySelector('.field-error-msg')?.remove();
+            }
+
+            function setFieldError(el, message) {
+                const target = visibleControl(el);
+                target.classList.add('is-invalid');
+                target.setAttribute('aria-invalid', 'true');
+                const field = el.closest('.intake-field');
+                if (field && !field.querySelector('.field-error-msg')) {
+                    const msg = document.createElement('span');
+                    msg.className = 'field-error-msg';
+                    msg.textContent = message;
+                    field.appendChild(msg);
+                }
+            }
+
+            for (const el of form.querySelectorAll('input, select, textarea')) {
+                el.addEventListener('input', () => clearFieldError(el));
+                el.addEventListener('change', () => clearFieldError(el));
+            }
+
+            form.addEventListener('submit', (event) => {
+                if (!canEdit) {
+                    event.preventDefault();
+                    return;
+                }
+                summary.hidden = true;
+                summary.textContent = '';
+
+                const checks = [
+                    { el: document.getElementById('case-title-input'), label: '1.2 ชื่อเรื่อง' },
+                    { el: level1, label: '2.1 หน่วยงาน' },
+                    { el: bureau, label: '2.2 สำนักงาน/กอง' },
+                    { el: receivedDate, label: '2.5 วันที่รับเรื่อง' },
+                    { el: bmaReceivedDate, label: '2.6 วันที่กรุงเทพมหานครรับหรือทราบเรื่อง' }
+                ];
+
+                const sourceRows = Array.from(sourceList.querySelectorAll('[data-source-row]'));
+                sourceRows.forEach((row, idx) => {
+                    const sel = row.querySelector('[data-source-type]');
+                    const other = row.querySelector('[data-source-other]');
+                    if (sel) {
+                        checks.push({ el: sel, label: `ต้นเรื่องที่ ${idx + 1} (แหล่งที่มา)` });
+                    }
+                    if (sel && other && isOtherSource(sel.value)) {
+                        checks.push({ el: other, label: `ต้นเรื่องที่ ${idx + 1} (ระบุแหล่งที่มาอื่น)` });
+                    }
+                });
+
+                const missing = [];
+                for (const item of checks) {
+                    clearFieldError(item.el);
+                    const value = (item.el.value || '').trim();
+                    if (!value) {
+                        setFieldError(item.el, `กรุณาระบุ ${item.label}`);
+                        missing.push(item);
+                    }
+                }
+
+                if (missing.length > 0) {
+                    event.preventDefault();
+                    summary.textContent = `กรุณากรอกข้อมูลที่จำเป็นให้ครบถ้วน (${missing.length} รายการ): ` + missing.map((m) => m.label).join(', ');
+                    summary.hidden = false;
+                    const firstTarget = visibleControl(missing[0].el);
+                    firstTarget.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    firstTarget.focus({ preventScroll: true });
+                    status.textContent = 'พบข้อมูลที่จำเป็นยังไม่ครบถ้วน กรุณาตรวจสอบช่องที่ไฮไลต์สีแดง';
+                    return;
+                }
+
+                syncAgencyHidden();
+                syncPrimarySource();
+                if (submitBtn) {
+                    submitBtn.disabled = true;
+                    submitBtn.textContent = isEditMode ? 'กำลังบันทึกการแก้ไข…' : 'กำลังบันทึกรับเรื่อง…';
+                }
+                status.textContent = isEditMode ? 'ระบบกำลังบันทึกการแก้ไข โปรดรอสักครู่' : 'ระบบกำลังบันทึกรับเรื่อง โปรดรอสักครู่';
+            });
+        })();
+    </script>
+{% endblock %}

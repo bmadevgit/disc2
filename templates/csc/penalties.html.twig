@@ -1,0 +1,108 @@
+{% extends 'layout.html.twig' %}
+{% block title %}4.2 รายงานผลและการลงโทษ · ติดตามผลและการพิจารณาของ ก.ก. · BMA DCTS{% endblock %}
+{% block breadcrumb_parents %}<span class="breadcrumb-sep" aria-hidden="true">›</span><a href="{{ path('csc_tracking') }}">4. ติดตามผลและการพิจารณาของ ก.ก.</a>{% endblock %}
+{% block breadcrumb %}4.2 รายงานผลและการลงโทษ{% endblock %}
+{% block page_title %}รายงานผลและการลงโทษ{% endblock %}
+{% block nav_active %}csc_penalties{% endblock %}
+{% block content %}
+    {% set orderedCount = records|filter(r => r.order_number != '')|length %}
+    {% set finishedCount = records|filter(r => r.finished_date != '')|length %}
+
+    <section class="card hero">
+        <div>
+            <h1 class="section-title">4.2 รายงานผลและการลงโทษ (Penalty Reporting &amp; Notifications)</h1>
+            <div class="muted">ติดตามการออกคำสั่งลงโทษทางวินัย การแจ้งเวียน/แจ้งผู้ถูกลงโทษ และการรายงานผลกลับไปยัง ก.ก.</div>
+        </div>
+        <div class="hero-actions">
+            <a class="btn secondary" href="{{ path('csc_tracking') }}">← 4.1 ติดตามสถานะส่งต่อ ก.ก.</a>
+            <a class="btn green" href="{{ path('appeals_index') }}">ไปเมนู 5: อุทธรณ์และคดีปกครอง →</a>
+        </div>
+    </section>
+
+    <section class="pipeline-kpi-grid" aria-label="สรุปรายงานผลและการลงโทษ">
+        <div class="metric">
+            <span>รายบุคคลทั้งหมดในชั้นคำสั่ง</span>
+            <b class="tabular">{{ records|length }}</b>
+        </div>
+        <div class="metric metric-amber">
+            <span>ออกคำสั่งลงโทษแล้ว</span>
+            <b class="tabular">{{ orderedCount }}</b>
+        </div>
+        <div class="metric metric-clear">
+            <span>รายงานผล / เสร็จสิ้นแล้ว</span>
+            <b class="tabular">{{ finishedCount }}</b>
+        </div>
+        <div class="metric metric-info">
+            <span>รอดำเนินการแจ้งผล</span>
+            <b class="tabular">{{ (records|length) - finishedCount }}</b>
+        </div>
+    </section>
+
+    <section class="card">
+        <div class="card-header">
+            <div>
+                <h2 class="section-title"><span class="title-accent" aria-hidden="true"></span>ทะเบียนคำสั่งลงโทษและการรายงานผล</h2>
+                <p class="card-subtitle">แสดงเลขที่คำสั่ง วันที่คำสั่ง ผลการพิจารณาของผู้บังคับบัญชา และวันที่ดำเนินการเสร็จสิ้น</p>
+            </div>
+            <span class="pill workflow-neutral tabular">ทั้งหมด {{ records|length }} รายการ</span>
+        </div>
+
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>เลขที่สำนวน</th>
+                        <th>ผู้ถูกกล่าวหา</th>
+                        <th>คำสั่งลงโทษ / ผลผู้บังคับบัญชา</th>
+                        <th>เลขที่คำสั่งและวันที่</th>
+                        <th>สถานะรายงานผล</th>
+                        <th class="right">จัดการ</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for r in records %}
+                        <tr>
+                            <td>
+                                <b>{{ r.case_number }}</b>
+                                <div class="muted" style="font-size:12px">{{ r.unit }}</div>
+                            </td>
+                            <td>{{ r.subject_label }}</td>
+                            <td>
+                                {{ r.commander_decision ?: 'รอบันทึกผลการพิจารณา' }}
+                            </td>
+                            <td class="tabular">
+                                <div>{{ r.order_number ?: 'ยังไม่มีเลขที่คำสั่ง' }}</div>
+                                {% if r.order_date %}
+                                    <div class="muted" style="font-size:12px">ลงวันที่: {{ r.order_date }}</div>
+                                {% endif %}
+                            </td>
+                            <td>
+                                {% if r.finished_date %}
+                                    <span class="pill workflow-clear">รายงานผลเสร็จสิ้น</span>
+                                    <div class="muted tabular" style="font-size:11.5px;margin-top:3px">{{ r.finished_date }}</div>
+                                {% elseif r.order_number %}
+                                    <span class="pill workflow-warn">ออกคำสั่งแล้ว · รอรายงานผล</span>
+                                {% else %}
+                                    <span class="pill workflow-neutral">รอออกคำสั่ง</span>
+                                {% endif %}
+                            </td>
+                            <td class="right">
+                                <div class="actions" style="justify-content:flex-end;margin-top:0">
+                                    <a class="btn small secondary" href="{{ path('case_detail', {id: r.case_id, page: 4}) }}">จัดการคำสั่ง</a>
+                                    {% if r.order_number %}
+                                        <a class="btn small gray" href="{{ path('appeals_index') }}">บันทึกอุทธรณ์</a>
+                                    {% endif %}
+                                </div>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                    {% if not records %}
+                        <tr>
+                            <td colspan="6" class="muted" style="text-align:center;padding:28px 16px">ยังไม่มีข้อมูลคำสั่งลงโทษในขอบเขตสิทธิ์</td>
+                        </tr>
+                    {% endif %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+{% endblock %}

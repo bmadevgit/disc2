@@ -25,10 +25,10 @@ final readonly class CaseInformation
             $fields['source_other'] ?? '', $fields['received_date'], $fields['preliminary_allegation']);
         if (isset($fields['case_type'])) {
             $type = $fields['case_type'];
-            if ($type !== '' && $type !== $storedType && !in_array($type, CaseType::CHOICES, true)) {
+            if ($type !== '' && $type !== $storedType && !CaseType::isValid($type)) {
                 throw new WriteFailure('ประเภทสำนวนไม่ถูกต้อง');
             }
-            $this->cases->setType($id, $type, $type === 'อื่นๆ' ? $fields['case_type_other'] : '');
+            $this->cases->setType($id, $type, CaseType::isOther($type) ? $fields['case_type_other'] : '');
         }
     }
 }

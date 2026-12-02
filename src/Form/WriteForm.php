@@ -38,11 +38,7 @@ final readonly class WriteForm
 
     public function caseFields(array $input, bool $creating): array
     {
-        $names = ['case_number','responsible_unit','unit_level2','received_date','preliminary_allegation','case_type','case_type_other'];
-        if (!$creating) {
-            $names[] = 'source_type';
-            $names[] = 'source_other';
-        }
+        $names = ['case_number','responsible_unit','unit_level2','received_date','preliminary_allegation','case_type','case_type_other','source_type','source_other'];
         $fields = $this->bind($input, $names);
         if ($creating && $fields['case_number'] === '') {
             throw new WriteFailure('กรุณาระบุเลขที่สำนวน', 200);
@@ -52,6 +48,39 @@ final readonly class WriteForm
             unset($fields['case_type']);
         }
         return $fields;
+    }
+
+    public function intakeDetail(array $input): string
+    {
+        $hasIntake = array_key_exists('bma_received_date', $input)
+            || array_key_exists('agency_level1', $input)
+            || array_key_exists('sources', $input);
+        if (!$hasIntake) {
+            return '';
+        }
+        $meta = $this->bind($input, ['agency_level1', 'agency_bureau', 'agency_division', 'agency_section', 'bma_received_date']);
+        self::validateDate($meta['bma_received_date']);
+        $sources = [];
+        $rawSources = is_array($input['sources'] ?? null) ? $input['sources'] : [];
+        foreach ($rawSources as $row) {
+            if (!is_array($row)) {
+                continue;
+            }
+            $bound = $this->bind($row, ['source_type', 'source_other', 'doc_number', 'doc_date', 'urgency_level', 'confidentiality_level']);
+            self::validateDate($bound['doc_date']);
+            $bound['urgency_level'] = in_array($bound['urgency_level'], ['ปกติ', 'ด่วน', 'ด่วนมาก', 'ด่วนที่สุด'], true) ? $bound['urgency_level'] : 'ปกติ';
+            $bound['confidentiality_level'] = in_array($bound['confidentiality_level'], ['ปกติ', 'ลับ', 'ลับมาก', 'ลับที่สุด'], true) ? $bound['confidentiality_level'] : 'ปกติ';
+            $sources[] = $bound;
+        }
+        return json_encode([
+            'type' => 'intake_v1',
+            'agency_level1' => $meta['agency_level1'],
+            'agency_bureau' => $meta['agency_bureau'],
+            'agency_division' => $meta['agency_division'],
+            'agency_section' => $meta['agency_section'],
+            'bma_received_date' => $meta['bma_received_date'],
+            'sources' => $sources,
+        ], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
     }
 
     public function subjectRows(mixed $rows, bool $identity): array

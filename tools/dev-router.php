@@ -11,8 +11,12 @@ if (preg_match('~^/assets/(?:login\.(?:css|js)|uat\.css|workflow\.js|flatpickr-4
     }
 }
 
-// Public application routes occupy a single path segment. Symfony matches the route and method.
-if (!preg_match('~^/(?:[a-z][a-z0-9_-]*(?:\.php)?)?$~D', $path)) {
+// Public application routes occupy a single path segment (plus explicit 5-stage workflow subpaths).
+$allowedMultiSegment = ['/cases/new', '/investigations/new', '/investigations/save', '/inquiries/new', '/csc/tracking', '/csc/penalties'];
+$isAllowedPath = in_array($path, $allowedMultiSegment, true)
+    || preg_match('~^/investigations/[1-9][0-9]*$~D', $path) === 1
+    || preg_match('~^/(?:[a-z][a-z0-9_-]*(?:\.php)?)?$~D', $path) === 1;
+if (!$isAllowedPath) {
     http_response_code(404);
     return true;
 }
