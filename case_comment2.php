@@ -5,11 +5,11 @@ function c2h($v){return h((string)$v);} function c2tr(PDO $pdo,$case,$type){$q=$
 function c2date($v){return $v?thaiDate($v):'';} function c2subjectLabel($s){return $s['reference_code']?:('ผู้ถูกกล่าวหารายการ #'.$s['id']);}
 function c2csrf(){return '<input type="hidden" name="csrf" value="'.c2h($_SESSION['csrf']??'').'">';}
 $types=['ทุจริตและผลประโยชน์ทับซ้อน','จัดซื้อจัดจ้างและพัสดุ','การอนุญาตหรือควบคุมอาคารและผังเมือง','การจัดเก็บรายได้และภาษี','การเงินและบัญชี','งานบริการสาธารณะเฉพาะด้าน','ปฏิบัติหน้าที่บกพร่องหรือละเลย','ความประพฤติส่วนบุคคล','เกี่ยวเนื่องกับคดีอาญา','การบริหารงานบุคคล','วินัยการปฏิบัติราชการทั่วไป','อื่นๆ'];
-pageHead('DISC UAT');
+pageHead('DISC');
 ?>
 <style>.c2-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px}.c2-card{border:1px solid #dbe4f4;border-radius:14px;padding:20px;margin:15px 0;background:#fff}.c2-card h3{margin-top:0;color:#173f8a}.c2-help{background:#edf5ff;border-left:4px solid #2563eb;padding:13px 16px;margin:12px 0;border-radius:8px}.c2-sub{border:1px dashed #9db2d0;border-radius:12px;padding:14px;margin:12px 0}.c2-inline{display:flex;gap:12px;align-items:end;flex-wrap:wrap}.c2-muted{color:#64748b}.c2-table{width:100%;border-collapse:collapse}.c2-table td,.c2-table th{border-bottom:1px solid #e2e8f0;padding:8px;text-align:left}.c2-nav a{display:inline-block;padding:12px 17px;margin:4px;border:1px solid #cbd5e1;border-radius:10px;text-decoration:none;font-weight:700}.c2-nav a.active{background:#173f8a;color:#fff}.hidden{display:none}</style>
-<main class="container"><div class="c2-card"><a href="<?=appUrl('index.php')?>">← รายการสำนวน</a><h1><?=c2h($case['case_no']?:'สำนวน UAT')?></h1><p>หน่วยงานที่รับผิดชอบ: <?=c2h($case['unit_name']??'')?></p><?php if(!empty($meta['is_test'])):?><div class="c2-help">⚠️ ข้อมูลชุดทดสอบ UAT แยกจากระบบ Production</div><?php endif;?></div>
-<?php if(!empty($_GET['saved'])):?><div class="c2-help">บันทึกข้อมูล UAT แล้ว</div><?php endif;?>
+<main class="container"><div class="c2-card"><a href="<?=appUrl('index.php')?>">← รายการสำนวน</a><h1><?=c2h($case['case_no']?:'สำนวน')?></h1><p>หน่วยงานที่รับผิดชอบ: <?=c2h($case['unit_name']??'')?></p><?php if(!empty($meta['is_test'])):?><?php endif;?></div>
+<?php if(!empty($_GET['saved'])):?><div class="c2-help">บันทึกข้อมูลแล้ว</div><?php endif;?>
 <nav class="c2-nav"><?php foreach([1=>'1 ข้อมูลสำนวน',2=>'2 ชั้นสืบสวน',3=>'3 สอบสวนทางวินัย',4=>'4 คำสั่ง/รายงาน ก.ก.'] as $p=>$label):?><a class="<?=$page===$p?'active':''?>" href="<?=appUrl('case.php?id='.$id.'&page='.$p)?>"><?=$label?></a><?php endforeach;?></nav>
 <?php if(!$editable):?><div class="c2-help">คุณมีสิทธิ์ดูข้อมูล แต่ไม่มีสิทธิ์แก้ไข</div><?php endif;?>
 

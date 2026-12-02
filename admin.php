@@ -17,9 +17,9 @@ $query->execute($params); $subjectCount = (int)$query->fetchColumn();
 $items = [];
 if ($isAdmin) $items = $pdo->query("SELECT t.*,c.เลขที่สำนวน,COALESCE((SELECT new_due_date FROM uat_extensions e WHERE e.track_id=t.id ORDER BY sequence_no DESC LIMIT 1),t.due_date) effective_due FROM uat_tracks t JOIN cases c ON c.id=t.case_id WHERE t.due_date<>'' ORDER BY effective_due")->fetchAll();
 $scopeText = $access['access_role'] === 'executive' ? 'ทุกหน่วยงาน' : ($access['access_role'] === 'unit_head' ? 'เฉพาะหน่วยงานของท่าน' : 'ผู้ดูแลระบบ');
-pageHead('Dashboard UAT');
+pageHead('Dashboard');
 ?>
-<section class="card hero"><div><h1 class="section-title">Dashboard UAT</h1><div class="muted">สถิติ <?= h($scopeText) ?></div></div><?php if ($isAdmin): ?><a class="btn" href="<?= appUrl('roles.php') ?>">จัดการสิทธิ์</a><?php endif; ?></section>
+<section class="card hero"><div><h1 class="section-title">Dashboard</h1><div class="muted">สถิติ <?= h($scopeText) ?></div></div><?php if ($isAdmin): ?><a class="btn" href="<?= appUrl('roles.php') ?>">จัดการสิทธิ์</a><?php endif; ?></section>
 <section class="metrics"><div class="metric"><span>สำนวนทั้งหมด</span><b><?= (int)($stats['total'] ?? 0) ?></b></div><div class="metric"><span>อยู่ชั้นสอบสวน</span><b><?= (int)($stats['discipline'] ?? 0) ?></b></div><div class="metric"><span>ปิดสำนวนแล้ว</span><b><?= (int)($stats['closed'] ?? 0) ?></b></div><div class="metric"><span>ผู้ถูกกล่าวหา</span><b><?= $subjectCount ?></b></div></section>
 <?php if ($isAdmin): ?>
 <section class="card"><h2 class="section-title">สรุปผู้บริหารด้วย AI</h2><p class="muted">วิเคราะห์จากจำนวนสำนวนและกำหนดเวลาเท่านั้น ไม่ส่งข้อมูลผู้ถูกกล่าวหา หรือรายละเอียดสำนวนไปยัง AI</p><button type="button" class="btn green" id="ai-dashboard-button">วิเคราะห์สถานะ</button><div id="ai-dashboard-result" class="notice" style="display:none;margin-top:16px;white-space:pre-wrap" aria-live="polite"></div></section>

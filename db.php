@@ -1,10 +1,10 @@
 <?php
-/** DISC2 UAT database connection. Schema changes are only run from migrations/. */
+/** DISC2 database connection. Schema changes are only run from migrations/. */
 require_once __DIR__.'/settings.php';
 $dbFile = __DIR__.(disc2DevMode() ? '/runtime/disc2-dev.sqlite' : '/data/disc_uat.db');
 if (!is_file($dbFile)) {
     http_response_code(500);
-    exit('ไม่พบฐานข้อมูล UAT');
+    exit('ไม่พบฐานข้อมูล');
 }
 $pdo = new PDO('sqlite:' . $dbFile, null, null, [
     PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
