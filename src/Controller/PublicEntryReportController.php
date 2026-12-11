@@ -18,7 +18,8 @@ final class PublicEntryReportController extends AbstractController
         $agencyTotals = [];
         $recent = [];
 
-        foreach ($report->totalsByAgencyAndHour($since->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s')) as $row) {
+        $cutoff = $since->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');
+        foreach ($report->totalsByAgencyAndHour($cutoff) as $row) {
             $agency = $row['agency'] ?? 'ไม่ระบุหน่วยงานตามทะเบียน';
             $count = (int) $row['entries'];
             $agencyTotals[$agency] = ($agencyTotals[$agency] ?? 0) + $count;
@@ -34,6 +35,7 @@ final class PublicEntryReportController extends AbstractController
             'agencyTotals' => $agencyTotals,
             'recent' => $recent,
             'since' => $since->format('Y-m-d'),
+            'activity' => $report->latestActivityByAgency($cutoff),
         ]);
     }
 }

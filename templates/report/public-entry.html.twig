@@ -16,6 +16,9 @@
         .total { display: flex; align-items: baseline; gap: .65rem; padding: 1rem 0; }
         .total strong { font-size: 2.4rem; color: #125c4f; font-variant-numeric: tabular-nums; }
         .grid { display: grid; grid-template-columns: minmax(18rem, 2fr) minmax(0, 3fr); gap: 1rem; margin-bottom: 1.5rem; }
+        .activity { margin-bottom: 1rem; }
+        .activity-date { color: #4a625d; display: block; margin-top: .15rem; }
+        .activity table { table-layout: fixed; overflow-wrap: anywhere; }
         section { background: #fff; border: 1px solid #d5e3df; border-radius: .7rem; padding: 1rem; }
         section p { color: #4a625d; margin: .25rem 0 .75rem; }
         table { width: 100%; border-collapse: collapse; margin-top: .6rem; }
@@ -37,6 +40,35 @@
     </header>
     <main class="wrap">
         <div class="total"><strong>{{ total|number_format }}</strong><span>รายการสะสมทั้งหมด</span></div>
+        <section class="activity" aria-labelledby="activity-title">
+            <h2 id="activity-title">กิจกรรมล่าสุดตามหน่วยงาน</h2>
+            <p>แสดงการเข้าสู่ระบบสำเร็จและงานล่าสุดที่บันทึกโดยบัญชีของหน่วยงานในช่วง 30 วัน แสดงเวลาเป็นรายชั่วโมงตามเวลากรุงเทพฯ</p>
+            {% if activity %}
+                <table aria-labelledby="activity-title">
+                    <thead><tr><th scope="col">หน่วยงาน</th><th scope="col">เข้าสู่ระบบล่าสุด</th><th scope="col">งานล่าสุดที่บันทึก</th></tr></thead>
+                    <tbody>
+                        {% for row in activity %}
+                            <tr>
+                                <th scope="row">{{ row.agency }}</th>
+                                <td>
+                                    {% if row.login_hour %}
+                                        <time datetime="{{ row.login_hour|replace({' ': 'T'}) }}:00+07:00">{{ row.login_hour|date('d/m/Y', false) }}<br>{{ row.login_hour|slice(-5) }} น.</time>
+                                    {% else %}ไม่พบการเข้าสู่ระบบ{% endif %}
+                                </td>
+                                <td>
+                                    {% if row.action_hour %}
+                                        {{ row.action_label }}
+                                        <time class="activity-date" datetime="{{ row.action_hour|replace({' ': 'T'}) }}:00+07:00">{{ row.action_hour|date('d/m/Y', false) }}<br>{{ row.action_hour|slice(-5) }} น.</time>
+                                    {% else %}ไม่พบงานที่บันทึก{% endif %}
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            {% else %}
+                <p>ยังไม่พบกิจกรรมที่ระบุหน่วยงานได้ในช่วงนี้</p>
+            {% endif %}
+        </section>
         <div class="grid">
             <section aria-labelledby="agency-title">
                 <h2 id="agency-title">ยอดสะสมตามหน่วยงาน</h2>
