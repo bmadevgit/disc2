@@ -1,0 +1,78 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}สถิติการบันทึกรายการ · DISC2{% endblock %}
+
+{% block head %}
+    <style>
+        :root { color-scheme: light; font-family: "Leelawadee UI", Tahoma, sans-serif; color: #152c2a; background: #f3f7f6; }
+        * { box-sizing: border-box; }
+        body { margin: 0; line-height: 1.55; }
+        header { background: #103f38; color: #fff; padding: 2rem 0; }
+        .wrap { width: min(1080px, calc(100% - 2rem)); margin-inline: auto; }
+        h1, h2, p { margin: 0; }
+        h1 { font-size: clamp(1.7rem, 4vw, 2.6rem); line-height: 1.2; margin: .35rem 0 .6rem; }
+        h2 { font-size: 1.2rem; }
+        header p { color: #d5eae4; }
+        .total { display: flex; align-items: baseline; gap: .65rem; padding: 1rem 0; }
+        .total strong { font-size: 2.4rem; color: #125c4f; font-variant-numeric: tabular-nums; }
+        .grid { display: grid; grid-template-columns: minmax(18rem, 2fr) minmax(0, 3fr); gap: 1rem; margin-bottom: 1.5rem; }
+        section { background: #fff; border: 1px solid #d5e3df; border-radius: .7rem; padding: 1rem; }
+        section p { color: #4a625d; margin: .25rem 0 .75rem; }
+        table { width: 100%; border-collapse: collapse; margin-top: .6rem; }
+        th, td { padding: .6rem .45rem; text-align: start; border-bottom: 1px solid #e4edeb; }
+        thead { background: #eaf4f0; }
+        .count { text-align: end; font-variant-numeric: tabular-nums; white-space: nowrap; }
+        time, .hour { white-space: nowrap; font-variant-numeric: tabular-nums; }
+        @media (max-width: 720px) { .grid { grid-template-columns: 1fr; } }
+    </style>
+{% endblock %}
+
+{% block body %}
+    <header>
+        <div class="wrap">
+            <p>DISC2 · กรุงเทพมหานคร</p>
+            <h1>สถิติการบันทึกรายการ</h1>
+            <p>นับรายการรับเรื่องในทะเบียนตามหน่วยงานรับผิดชอบและเวลาที่สร้างรายการในระบบ</p>
+        </div>
+    </header>
+    <main class="wrap">
+        <div class="total"><strong>{{ total|number_format }}</strong><span>รายการสะสมทั้งหมด</span></div>
+        <div class="grid">
+            <section aria-labelledby="agency-title">
+                <h2 id="agency-title">ยอดสะสมตามหน่วยงาน</h2>
+                {% if agencyTotals %}
+                    <table aria-labelledby="agency-title">
+                        <thead><tr><th scope="col">หน่วยงาน</th><th scope="col" class="count">รายการ</th></tr></thead>
+                        <tbody>
+                            {% for agency, count in agencyTotals %}
+                                <tr><td>{{ agency }}</td><td class="count">{{ count|number_format }}</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                {% else %}
+                    <p>ยังไม่มีรายการรับเรื่องในระบบ</p>
+                {% endif %}
+            </section>
+            <section aria-labelledby="recent-title">
+                <h2 id="recent-title">เวลาบันทึกรายการใน 30 วันล่าสุด</h2>
+                <p>ตั้งแต่ <time datetime="{{ since }}">{{ since|date('d/m/Y', false) }}</time> รวมเป็นช่วงละ 1 ชั่วโมงตามเวลากรุงเทพฯ</p>
+                {% if recent %}
+                    <table aria-labelledby="recent-title">
+                        <thead><tr><th scope="col">วันที่ / ชั่วโมงเริ่ม</th><th scope="col">หน่วยงาน</th><th scope="col" class="count">รายการ</th></tr></thead>
+                        <tbody>
+                            {% for row in recent %}
+                                <tr>
+                                    <td><time datetime="{{ row.hour|replace({' ': 'T'}) }}:00+07:00">{{ row.hour|date('d/m/Y', false) }}</time><br><span class="hour">{{ row.hour|slice(-5) }} น.</span></td>
+                                    <td>{{ row.agency }}</td>
+                                    <td class="count">{{ row.count|number_format }}</td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                {% else %}
+                    <p>ยังไม่มีรายการที่บันทึกในช่วงนี้</p>
+                {% endif %}
+            </section>
+        </div>
+    </main>
+{% endblock %}

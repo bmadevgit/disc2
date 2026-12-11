@@ -23,6 +23,7 @@ when@test:
 
 case_index: { path: /index.php, controller: App\Controller\CaseListController, methods: [GET] }
 case_home: { path: /, controller: App\Controller\CaseListController, methods: [GET] }
+public_entry_report: { path: /exreport, controller: App\Controller\PublicEntryReportController, methods: [GET] }
 case_create: { path: /cases/new, controller: App\Controller\CaseListController::create, methods: [GET] }
 case_intake_view: { path: /case_intake, controller: App\Controller\CaseListController::view, methods: [GET] }
 investigation_index: { path: /investigations, controller: App\Controller\WorkflowStageController::investigations, methods: [GET] }
