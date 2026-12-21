@@ -19,10 +19,11 @@ final readonly class User implements UserInterface, EquatableInterface
         public string $credentialVersion = '',
         public string $sessionUnitLevel2 = '',
         public string $sessionUnitLevel3 = '',
+        public string $sessionUnitLevel4 = '',
     ) {
     }
 
-    /** Backwards-compatible session unserialization for pre-upgrade User payloads missing UnitLevel2/3. */
+    /** Backwards-compatible session unserialization for pre-upgrade User payloads missing UnitLevel2-4. */
     public function __unserialize(array $data): void
     {
         $this->scope = $data['scope'];
@@ -33,6 +34,7 @@ final readonly class User implements UserInterface, EquatableInterface
         $this->credentialVersion = (string)($data['credentialVersion'] ?? '');
         $this->sessionUnitLevel2 = (string)($data['sessionUnitLevel2'] ?? '');
         $this->sessionUnitLevel3 = (string)($data['sessionUnitLevel3'] ?? '');
+        $this->sessionUnitLevel4 = (string)($data['sessionUnitLevel4'] ?? '');
     }
 
     public function getRoles(): array

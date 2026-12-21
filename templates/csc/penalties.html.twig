@@ -1,23 +1,12 @@
 {% extends 'layout.html.twig' %}
-{% block title %}4.2 รายงานผลและการลงโทษ · ติดตามผลและการพิจารณาของ ก.ก. · BMA DCTS{% endblock %}
-{% block breadcrumb_parents %}<span class="breadcrumb-sep" aria-hidden="true">›</span><a href="{{ path('csc_tracking') }}">4. ติดตามผลและการพิจารณาของ ก.ก.</a>{% endblock %}
-{% block breadcrumb %}4.2 รายงานผลและการลงโทษ{% endblock %}
+{% block title %}รายงานผลและการลงโทษ · ติดตามผลและการพิจารณาของ ก.ก. · BMA DCTS{% endblock %}
+{% block breadcrumb_parents %}<span class="breadcrumb-sep" aria-hidden="true">›</span><a href="{{ path('csc_tracking') }}">ติดตามผลและการพิจารณาของ ก.ก.</a>{% endblock %}
+{% block breadcrumb %}รายงานผลและการลงโทษ{% endblock %}
 {% block page_title %}รายงานผลและการลงโทษ{% endblock %}
 {% block nav_active %}csc_penalties{% endblock %}
 {% block content %}
     {% set orderedCount = records|filter(r => r.order_number != '')|length %}
     {% set finishedCount = records|filter(r => r.finished_date != '')|length %}
-
-    <section class="card hero">
-        <div>
-            <h1 class="section-title">4.2 รายงานผลและการลงโทษ (Penalty Reporting &amp; Notifications)</h1>
-            <div class="muted">ติดตามการออกคำสั่งลงโทษทางวินัย การแจ้งเวียน/แจ้งผู้ถูกลงโทษ และการรายงานผลกลับไปยัง ก.ก.</div>
-        </div>
-        <div class="hero-actions">
-            <a class="btn secondary" href="{{ path('csc_tracking') }}">← 4.1 ติดตามสถานะส่งต่อ ก.ก.</a>
-            <button type="button" class="btn gray" disabled title="5.1 บันทึกผลอุทธรณ์และคดีปกครอง ปิดการใช้งานชั่วคราว">เมนู 5: อุทธรณ์และคดีปกครอง (ปิดใช้งาน)</button>
-        </div>
-    </section>
 
     <section class="pipeline-kpi-grid" aria-label="สรุปรายงานผลและการลงโทษ">
         <div class="metric">

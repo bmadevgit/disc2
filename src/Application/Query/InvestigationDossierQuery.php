@@ -38,14 +38,14 @@ final readonly class InvestigationDossierQuery
     {
         $dossier = $this->dossiers->find($dossierId);
         if ($dossier === null) {
-            return ['status' => $scope->role === AccessRole::Executive ? 404 : 403];
+            return ['status' => $scope->hasRole(AccessRole::Executive) ? 404 : 403];
         }
 
         $linkedIds = $this->dossiers->linkedCaseIds($dossierId);
         $isCreator = ($dossier['created_by_id'] ?? '') !== '' && (string)$dossier['created_by_id'] === $scope->actorId;
         $canWrite = $isCreator;
 
-        if ($scope->role === AccessRole::Executive || $isCreator) {
+        if ($scope->hasRole(AccessRole::Executive) || $isCreator) {
             $canRead = true;
         } elseif ($linkedIds === []) {
             $canRead = false;
@@ -113,7 +113,7 @@ final readonly class InvestigationDossierQuery
             $dossierId = (int)$dossier['id'];
             $linkedIds = $this->dossiers->linkedCaseIds($dossierId);
             $isCreator = ($dossier['created_by_id'] ?? '') !== '' && (string)$dossier['created_by_id'] === $scope->actorId;
-            if ($scope->role !== AccessRole::Executive && !$isCreator) {
+            if (!$scope->hasRole(AccessRole::Executive) && !$isCreator) {
                 if ($linkedIds === []) {
                     continue;
                 }

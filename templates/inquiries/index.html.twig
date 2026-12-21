@@ -1,26 +1,13 @@
 {% extends 'layout.html.twig' %}
-{% block title %}3.1 สำนวนสอบสวนทั้งหมด · สำนวนสอบสวน · BMA DCTS{% endblock %}
-{% block breadcrumb_parents %}<span class="breadcrumb-sep" aria-hidden="true">›</span><a href="{{ path('inquiry_index') }}">3. สำนวนสอบสวน</a>{% endblock %}
-{% block breadcrumb %}3.1 สำนวนสอบสวนทั้งหมด{% endblock %}
-{% block page_title %}สำนวนสอบสวน — สำนวนสอบสวนทั้งหมด{% endblock %}
+{% block title %}สำนวนสอบสวนทั้งหมด · สำนวนสอบสวน · BMA DCTS{% endblock %}
+{% block breadcrumb_parents %}<span class="breadcrumb-sep" aria-hidden="true">›</span><a href="{{ path('inquiry_index') }}">สำนวนสอบสวน</a>{% endblock %}
+{% block breadcrumb %}สำนวนสอบสวนทั้งหมด{% endblock %}
+{% block page_title %}สำนวนสอบสวน: สำนวนสอบสวนทั้งหมด{% endblock %}
 {% block nav_active %}inquiry_index{% endblock %}
 {% block content %}
     {% import 'workflow/macros.html.twig' as workflow %}
     {% set nonSeriousCount = dossiers|filter(d => not d.is_serious)|length %}
     {% set seriousCount = dossiers|filter(d => d.is_serious)|length %}
-
-    <section class="card hero">
-        <div>
-            <h1 class="section-title">3.1 สำนวนสอบสวนทั้งหมด (Formal Disciplinary Inquiries)</h1>
-            <div class="muted">สอบสวนวินัยอย่างไม่ร้ายแรง (60 วัน) และวินัยอย่างร้ายแรง (120 วัน / เดิม 180 วัน) พร้อมคำสั่งหรือหนังสือตามกรอบอำนาจ</div>
-        </div>
-        <div class="hero-actions">
-            {% if is_granted('CASE_CREATE') %}
-                <a class="btn green" href="{{ path('inquiry_create') }}">＋ 3.2 สร้างสำนวนสอบสวน</a>
-            {% endif %}
-            <a class="btn secondary" href="{{ path('csc_tracking') }}">ไปเมนู 4: ติดตามผล ก.ก. →</a>
-        </div>
-    </section>
 
     <section class="pipeline-kpi-grid" aria-label="สรุปสถานะสำนวนสอบสวน">
         <div class="metric">
@@ -36,7 +23,7 @@
             <b class="tabular">{{ seriousCount }}</b>
         </div>
         <div class="metric metric-clear">
-            <span>สำนวนจากเมนู 2 พร้อมตั้งสอบสวน</span>
+            <span>สำนวนสืบที่พร้อมตั้งสอบสวน</span>
             <b class="tabular">{{ qualifiedCount }}</b>
         </div>
     </section>

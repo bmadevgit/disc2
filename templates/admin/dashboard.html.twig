@@ -10,8 +10,8 @@
             <div class="muted">ขอบเขตสถิติ: {{ ({
                 executive: 'ทุกหน่วยงาน',
                 agency_head: 'สำนวนของตนเองและหน่วยงานในสังกัด (UnitLevel1)',
-                division_head: 'สำนวนของตนเองและส่วนราชการในสังกัด (UnitLevel2)',
-                group_head: 'สำนวนของตนเองและฝ่าย/กลุ่มงานในสังกัด (UnitLevel3)',
+                division_head: app.user.scope.unitLevel3 ? 'สำนวนของตนเองและส่วนราชการระดับส่วน (UnitLevel3)' : 'สำนวนของตนเองและส่วนราชการระดับสำนักงาน/กอง (UnitLevel2)',
+                group_head: 'สำนวนของตนเองและฝ่าย/กลุ่มงานในสังกัด (UnitLevel4)',
                 admin: 'ผู้ดูแลระบบ (สำนวนของตนเอง)',
                 case_owner: 'สำนวนของตนเอง',
             }[role] ?? role) }}</div>

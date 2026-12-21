@@ -79,15 +79,17 @@ final readonly class LoginService
         $u1 = trim($record['UnitLevel1'] ?? '');
         $u2 = trim($record['UnitLevel2'] ?? '');
         $u3 = trim($record['UnitLevel3'] ?? '');
+        $u4 = trim($record['UnitLevel4'] ?? '');
         $units = $this->users->unitsFor($id);
         if ($units === null && $u1 !== '') {
-            $this->users->assignInitialUnit($id, $email, $u1, $u2, $u3);
+            $this->users->assignInitialUnit($id, $email, $u1, $u2, $u3, $u4);
             $units = $this->users->unitsFor($id);
-        } elseif ($units !== null && ($u2 !== '' || $u3 !== '')) {
+        } elseif ($units !== null && ($u2 !== '' || $u3 !== '' || $u4 !== '')) {
             $this->users->updateSessionUnits(
                 $id,
                 $u2 !== '' ? $u2 : $units['unit_level2'],
                 $u3 !== '' ? $u3 : $units['unit_level3'],
+                $u4 !== '' ? $u4 : $units['unit_level4'],
             );
             $units = $this->users->unitsFor($id);
         }
@@ -110,6 +112,7 @@ final readonly class LoginService
             $units['unit_level1'],
             $units['unit_level2'],
             $units['unit_level3'],
+            $units['unit_level4'],
         );
     }
 

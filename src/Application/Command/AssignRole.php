@@ -44,7 +44,11 @@ final readonly class AssignRole
             $u1 = $fields['unit_level1'] !== '' ? $fields['unit_level1'] : (string)($existing['unit_level1'] ?? '');
             $u2 = $fields['unit_level2'] !== '' ? $fields['unit_level2'] : (string)($existing['unit_level2'] ?? '');
             $u3 = ($fields['unit_level3'] ?? '') !== '' ? $fields['unit_level3'] : (string)($existing['unit_level3'] ?? '');
-            $assignment = new AccessAssignment($fields['personal_id'], $role, $u1, $u2, $active, $u3);
+            $u4 = ($fields['unit_level4'] ?? '') !== '' ? $fields['unit_level4'] : (string)($existing['unit_level4'] ?? '');
+            $preservedRoles = ($existing !== null && $requestedAction === 'toggle_active' && (string)$existing['access_role'] === $role->value)
+                ? $this->assignments->rolesFor($fields['personal_id'])
+                : [];
+            $assignment = new AccessAssignment($fields['personal_id'], $role, $u1, $u2, $active, $u3, $u4, $preservedRoles);
 
             if ($existing === null) {
                 $auditAction = RoleAuditLogRepository::ACTION_CREATE;
@@ -58,7 +62,8 @@ final readonly class AssignRole
                     && (string)$existing['display_name'] === $fields['display_name']
                     && (string)$existing['unit_level1'] === $assignment->unit
                     && (string)$existing['unit_level2'] === $assignment->unitLevel2
-                    && (string)($existing['unit_level3'] ?? '') === $assignment->unitLevel3;
+                    && (string)($existing['unit_level3'] ?? '') === $assignment->unitLevel3
+                    && (string)($existing['unit_level4'] ?? '') === $assignment->unitLevel4;
                 $auditAction = ($requestedAction === 'toggle_active' || $onlyActiveToggled)
                     ? RoleAuditLogRepository::ACTION_TOGGLE_ACTIVE
                     : RoleAuditLogRepository::ACTION_UPDATE;

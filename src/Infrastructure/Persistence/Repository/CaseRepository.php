@@ -11,12 +11,13 @@ use App\Domain\CaseFile\CaseAccess;
 final class CaseRepository extends Repository
 {
     /**
-     * Additive View Scope WHERE filter:
-     * - case_owner / admin: created_by === citizen_id
-     * - group_head:         created_by === citizen_id OR unit_level_3 === session.unit_level_3
-     * - division_head:      created_by === citizen_id OR unit_level_2 === session.unit_level_2
-     * - agency_head:        created_by === citizen_id OR unit_level_1 === session.unit_level_1
-     * - executive:          All records (no filter)
+     * Additive View Scope WHERE filter (supports multi-role and 4-level BMA hierarchy):
+     * - case_owner / admin:          created_by === citizen_id
+     * - group_head:                  created_by === citizen_id OR unit_level_4 === session.unit_level_4 (legacy fallback: unit_level_3)
+     * - division_head (Level 1 กอง): created_by === citizen_id OR unit_level_2 === session.unit_level_2
+     * - division_head (Level 2 ส่วน):created_by === citizen_id OR unit_level_3 === session.unit_level_3
+     * - agency_head:                 created_by === citizen_id OR unit_level_1 === session.unit_level_1
+     * - executive:                   All records (no filter)
      *
      * @return array{0: string, 1: list<string>}
      */
@@ -25,20 +26,75 @@ final class CaseRepository extends Repository
         if ($scope->role === AccessRole::Anonymous || $scope->actorId === '') {
             return ['WHERE 0', []];
         }
+        if ($scope->hasRole(AccessRole::Executive)) {
+            return ['', []];
+        }
 
-        return match ($scope->role) {
-            AccessRole::Executive => ['', []],
-            AccessRole::AgencyHead => $scope->unit !== ''
-                ? ["WHERE (c.submitted_by_id = ? OR COALESCE(NULLIF(m.unit_level1, ''), c.unit_level1, '') = ?)", [$scope->actorId, $scope->unit]]
-                : ['WHERE c.submitted_by_id = ?', [$scope->actorId]],
-            AccessRole::DivisionHead => $scope->unitLevel2 !== ''
-                ? ["WHERE (c.submitted_by_id = ? OR COALESCE(m.unit_level2, '') = ?)", [$scope->actorId, $scope->unitLevel2]]
-                : ['WHERE c.submitted_by_id = ?', [$scope->actorId]],
-            AccessRole::GroupHead => $scope->unitLevel3 !== ''
-                ? ["WHERE (c.submitted_by_id = ? OR COALESCE(m.unit_level3, '') = ?)", [$scope->actorId, $scope->unitLevel3]]
-                : ['WHERE c.submitted_by_id = ?', [$scope->actorId]],
-            AccessRole::Admin, AccessRole::CaseOwner => ['WHERE c.submitted_by_id = ?', [$scope->actorId]],
-        };
+        $clauses = ['c.submitted_by_id = ?'];
+        $values = [$scope->actorId];
+
+        if ($scope->hasRole(AccessRole::AgencyHead) && $scope->unit !== '') {
+            $clauses[] = "COALESCE(NULLIF(m.unit_level1, ''), c.unit_level1, '') = ?";
+            $values[] = $scope->unit;
+        }
+
+        if ($scope->hasRole(AccessRole::DivisionHead)) {
+            if ($scope->unitLevel3 !== '') {
+                $parts = ["COALESCE(m.unit_level3, '') = ?"];
+                $vals = [$scope->unitLevel3];
+                if ($scope->unit !== '') {
+                    $parts[] = "COALESCE(NULLIF(m.unit_level1, ''), c.unit_level1, '') = ?";
+                    $vals[] = $scope->unit;
+                }
+                if ($scope->unitLevel2 !== '') {
+                    $parts[] = "COALESCE(m.unit_level2, '') = ?";
+                    $vals[] = $scope->unitLevel2;
+                }
+                $clauses[] = '(' . implode(' AND ', $parts) . ')';
+                array_push($values, ...$vals);
+            } elseif ($scope->unitLevel2 !== '') {
+                $parts = ["COALESCE(m.unit_level2, '') = ?"];
+                $vals = [$scope->unitLevel2];
+                if ($scope->unit !== '') {
+                    $parts[] = "COALESCE(NULLIF(m.unit_level1, ''), c.unit_level1, '') = ?";
+                    $vals[] = $scope->unit;
+                }
+                $clauses[] = '(' . implode(' AND ', $parts) . ')';
+                array_push($values, ...$vals);
+            }
+        }
+
+        if ($scope->hasRole(AccessRole::GroupHead)) {
+            if ($scope->unitLevel4 !== '') {
+                $parts = ["COALESCE(m.unit_level4, '') = ?"];
+                $vals = [$scope->unitLevel4];
+                if ($scope->unit !== '') {
+                    $parts[] = "COALESCE(NULLIF(m.unit_level1, ''), c.unit_level1, '') = ?";
+                    $vals[] = $scope->unit;
+                }
+                if ($scope->unitLevel2 !== '') {
+                    $parts[] = "COALESCE(m.unit_level2, '') = ?";
+                    $vals[] = $scope->unitLevel2;
+                }
+                if ($scope->unitLevel3 !== '') {
+                    $parts[] = "COALESCE(m.unit_level3, '') = ?";
+                    $vals[] = $scope->unitLevel3;
+                }
+                $clauses[] = '(' . implode(' AND ', $parts) . ')';
+                array_push($values, ...$vals);
+            } elseif ($scope->unitLevel3 !== '') {
+                $parts = ["COALESCE(m.unit_level3, '') = ?"];
+                $vals = [$scope->unitLevel3];
+                if ($scope->unit !== '') {
+                    $parts[] = "COALESCE(NULLIF(m.unit_level1, ''), c.unit_level1, '') = ?";
+                    $vals[] = $scope->unit;
+                }
+                $clauses[] = '(' . implode(' AND ', $parts) . ')';
+                array_push($values, ...$vals);
+            }
+        }
+
+        return ['WHERE (' . implode(' OR ', $clauses) . ')', $values];
     }
 
     public function visibleTo(CaseScope $scope): array
@@ -50,6 +106,7 @@ final class CaseRepository extends Repository
             COALESCE(NULLIF(m.unit_level1,''),c.unit_level1,'') AS unit_level1,
             COALESCE(m.unit_level2,'') AS unit_level2,
             COALESCE(m.unit_level3,'') AS unit_level3,
+            COALESCE(m.unit_level4,'') AS unit_level4,
             COALESCE(m.source_type,'') AS source_type,
             COALESCE(m.source_other,'') AS source_other,
             COALESCE(NULLIF(m.stage,''),'legacy') AS stage,COALESCE(m.case_type,'') AS case_type,
@@ -81,6 +138,7 @@ final class CaseRepository extends Repository
                 COALESCE(NULLIF(m.unit_level1, ''), c.unit_level1, '') AS unit_level1,
                 COALESCE(m.unit_level2, '') AS unit_level2,
                 COALESCE(m.unit_level3, '') AS unit_level3,
+                COALESCE(m.unit_level4, '') AS unit_level4,
                 COALESCE(c.submitted_by_id, '') AS created_by
              FROM cases c
              LEFT JOIN uat_case_meta m ON m.case_id = c.id
@@ -96,6 +154,7 @@ final class CaseRepository extends Repository
             (string)$case['unit_level2'],
             (string)$case['unit_level3'],
             (string)$case['created_by'],
+            (string)$case['unit_level4'],
         );
     }
 
@@ -125,21 +184,23 @@ final class CaseRepository extends Repository
         string $received,
         string $allegation,
         string $unitLevel3 = '',
+        string $unitLevel4 = '',
     ): void {
         $this->execute(
-            'INSERT INTO uat_case_meta(case_id,responsible_unit,unit_level1,unit_level2,unit_level3,source_type,source_other,received_date,preliminary_allegation)
-             VALUES(?,?,?,?,?,?,?,?,?)
+            'INSERT INTO uat_case_meta(case_id,responsible_unit,unit_level1,unit_level2,unit_level3,unit_level4,source_type,source_other,received_date,preliminary_allegation)
+             VALUES(?,?,?,?,?,?,?,?,?,?)
              ON CONFLICT(case_id) DO UPDATE SET
                 responsible_unit=excluded.responsible_unit,
                 unit_level1=excluded.unit_level1,
                 unit_level2=excluded.unit_level2,
                 unit_level3=excluded.unit_level3,
+                unit_level4=excluded.unit_level4,
                 source_type=excluded.source_type,
                 source_other=excluded.source_other,
                 received_date=excluded.received_date,
                 preliminary_allegation=excluded.preliminary_allegation,
                 updated_at=CURRENT_TIMESTAMP',
-            [$id, $unit, $unit, $unitLevel2, $unitLevel3, $source, $sourceOther, $received, $allegation]
+            [$id, $unit, $unit, $unitLevel2, $unitLevel3, $unitLevel4, $source, $sourceOther, $received, $allegation]
         );
     }
 

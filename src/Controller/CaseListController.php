@@ -52,6 +52,7 @@ final class CaseListController extends AbstractController
                 'responsible_unit' => '',
                 'unit_level2' => '',
                 'unit_level3' => '',
+                'unit_level4' => '',
                 'received_date' => '',
                 'bma_received_date' => '',
                 'sources' => [[
@@ -115,6 +116,7 @@ final class CaseListController extends AbstractController
                 'responsible_unit' => $rawUnit,
                 'unit_level2' => $rawLevel2,
                 'unit_level3' => (string)($case['unit_level3'] ?? ''),
+                'unit_level4' => (string)($case['unit_level4'] ?? ''),
                 'received_date' => (string)($case['received_date'] ?? ''),
                 'bma_received_date' => (string)($snapshot['bma_received_date'] ?? ''),
                 'sources' => $sources,

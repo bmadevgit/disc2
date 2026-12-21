@@ -42,14 +42,20 @@ final class AdminDashboardController extends AbstractController
             $auditLogs->recent(100),
         );
 
+        $rolesByActor = $assignments->rolesByActor();
         $rows = array_map(
-            static function (array $row) use ($latestLogs): array {
+            static function (array $row) use ($latestLogs, $rolesByActor): array {
                 $targetId = (string)$row['bma_personal_id'];
                 $latest = $latestLogs[$targetId] ?? null;
                 $row['last_modified_display'] = $latest !== null
                     ? $latest['created_display']
                     : RoleAuditLogRepository::formatTimestamp((string)($row['updated_at'] ?? ''));
                 $row['last_modified_actor'] = $latest['actor_name'] ?? '';
+                $assignedRoles = $rolesByActor[$targetId] ?? [(string)$row['access_role']];
+                if (!in_array((string)$row['access_role'], $assignedRoles, true)) {
+                    array_unshift($assignedRoles, (string)$row['access_role']);
+                }
+                $row['roles'] = $assignedRoles;
                 return $row;
             },
             $assignments->all(),

@@ -1,24 +1,10 @@
 {% extends 'layout.html.twig' %}
-{% block title %}1.1 เรื่องทั้งหมด · ทะเบียนเรื่อง · BMA DCTS{% endblock %}
-{% block breadcrumb_parents %}<span class="breadcrumb-sep" aria-hidden="true">›</span><a href="{{ path('case_index') }}">1. ทะเบียนเรื่อง</a>{% endblock %}
-{% block breadcrumb %}1.1 เรื่องทั้งหมด{% endblock %}
+{% block title %}เรื่องทั้งหมด · ทะเบียนเรื่อง · BMA DCTS{% endblock %}
+{% block breadcrumb_parents %}<span class="breadcrumb-sep" aria-hidden="true">›</span><a href="{{ path('case_index') }}">ทะเบียนเรื่อง</a>{% endblock %}
+{% block breadcrumb %}เรื่องทั้งหมด{% endblock %}
 {% block page_title %}ทะเบียนเรื่อง — เรื่องทั้งหมด{% endblock %}
 {% block nav_active %}case_index{% endblock %}
 {% block content %}
-    {# <section class="card hero">
-        <div>
-            <h1 class="section-title">สำนวนวินัยทั้งหมด</h1>
-            <div class="muted">สิทธิ์การใช้งาน: {{ role }} · ข้อมูลเดิมที่ยังไม่มีรายบุคคลจะแสดงป้ายให้เติมข้อมูลก่อนดำเนินการต่อ</div>
-        </div>
-        <div class="hero-actions">
-            {% if is_granted('CASE_CREATE') %}
-                <a class="btn green" href="{{ path('case_create') }}">＋ เพิ่มสำนวนใหม่</a>
-            {% endif %}
-            {% if role == 'admin' %}
-                <a class="btn secondary" href="{{ path('access_roles') }}">จัดการสิทธิ์</a>
-            {% endif %}
-        </div>
-    </section> #}
 
     {% if app.request.query.has('saved') %}
         <div class="notice">บันทึกข้อมูลเรื่องเรียบร้อยแล้ว</div>

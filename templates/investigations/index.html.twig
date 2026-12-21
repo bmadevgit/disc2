@@ -1,27 +1,14 @@
 {% extends 'layout.html.twig' %}
 {% set methodLabels = constant('App\\Domain\\CaseFile\\InvestigationOptions::INVESTIGATION_METHODS') %}
-{% block title %}2.1 สำนวนสืบสวนทั้งหมด · สำนวนสืบสวน · BMA DCTS{% endblock %}
-{% block breadcrumb_parents %}<span class="breadcrumb-sep" aria-hidden="true">›</span><a href="{{ path('investigation_index') }}">2. สำนวนสืบสวน</a>{% endblock %}
-{% block breadcrumb %}2.1 สำนวนสืบสวนทั้งหมด{% endblock %}
+{% block title %}สำนวนสืบสวนทั้งหมด · สำนวนสืบสวน · BMA DCTS{% endblock %}
+{% block breadcrumb_parents %}<span class="breadcrumb-sep" aria-hidden="true">›</span><a href="{{ path('investigation_index') }}">สำนวนสืบสวน</a>{% endblock %}
+{% block breadcrumb %}สำนวนสืบสวนทั้งหมด{% endblock %}
 {% block page_title %}สำนวนสืบสวน — สำนวนสืบสวนทั้งหมด{% endblock %}
 {% block nav_active %}investigation_index{% endblock %}
 {% block content %}
     {% import 'workflow/macros.html.twig' as workflow %}
     {% set createdDossiers = savedDossiers ?? [] %}
     {% set qualifiedTotal = dossiers|filter(d => d.qualified_for_inquiry)|length %}
-
-    {# <section class="card hero">
-        <div>
-            <h1 class="section-title">2.1 สำนวนสืบสวนทั้งหมด (Fact-Finding Dossiers)</h1>
-            <div class="muted">คัดกรองข้อเท็จจริง ระบุผู้ถูกกล่าวหา ติดตามกำหนดเวลาสืบสวน และบันทึกประวัติการดำเนินการก่อนส่งต่อชั้นสอบสวน</div>
-        </div>
-        <div class="hero-actions">
-            {% if is_granted('CASE_CREATE') %}
-                <a class="btn green" href="{{ path('investigation_create') }}">＋ 2.2 สร้างสำนวนสืบสวน</a>
-            {% endif %}
-            <a class="btn secondary" href="{{ path('inquiry_index') }}">ไปเมนู 3: สำนวนสอบสวน →</a>
-        </div>
-    </section> #}
 
     <section class="pipeline-kpi-grid" aria-label="สรุปสถานะสำนวนสืบสวน">
         <div class="metric">

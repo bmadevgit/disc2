@@ -23,6 +23,7 @@ final class MigrateCommandTest extends SyntheticDatabaseTestCase
         '009_investigation_dossier_refactor',
         '010_role_audit_logs',
         '011_rbac_additive_model',
+        '012_rbac_multirole_and_unit_level4',
     ];
 
     public function testFreshBaseAndRepeatedRunPreservesRecords(): void

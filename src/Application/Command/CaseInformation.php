@@ -38,7 +38,16 @@ final readonly class CaseInformation
         return $actor->scope->unitLevel3 !== '' ? $actor->scope->unitLevel3 : $actor->sessionUnitLevel3;
     }
 
-    public function save(int $id, string $unit, array $fields, string $storedType, string $unitLevel2 = '', string $unitLevel3 = ''): void
+    public function unitLevel4(User $actor, array $fields): string
+    {
+        $provided = $fields['unit_level4'] ?? '';
+        if ($provided !== '') {
+            return $provided;
+        }
+        return $actor->scope->unitLevel4 !== '' ? $actor->scope->unitLevel4 : $actor->sessionUnitLevel4;
+    }
+
+    public function save(int $id, string $unit, array $fields, string $storedType, string $unitLevel2 = '', string $unitLevel3 = '', string $unitLevel4 = ''): void
     {
         $this->cases->saveMetadata(
             $id,
@@ -49,6 +58,7 @@ final readonly class CaseInformation
             $fields['received_date'],
             $fields['preliminary_allegation'],
             $unitLevel3 !== '' ? $unitLevel3 : ($fields['unit_level3'] ?? ''),
+            $unitLevel4 !== '' ? $unitLevel4 : ($fields['unit_level4'] ?? ''),
         );
         if (isset($fields['case_type'])) {
             $type = $fields['case_type'];

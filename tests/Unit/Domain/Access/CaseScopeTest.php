@@ -17,16 +17,18 @@ final class CaseScopeTest extends TestCase
 {
     public static function actors(): iterable
     {
-        // actor, role, adminSession, superAdmin, sessionUnits[u1,u2,u3], effectiveRole, readableCaseIds, writableCaseIds, create, admin
-        yield 'anonymous' => [null, null, false, false, ['', '', ''], 'anonymous', [], [], false, false];
-        yield 'admin (own only)' => ['admin', 'admin', true, false, ['U1', 'U2', 'U3'], 'admin', [4, 5], [4, 5], true, true];
-        yield 'configured super-admin (own only)' => ['chief', null, false, true, ['U1', 'U2', 'U3'], 'admin', [4], [4], true, true];
-        yield 'executive (all records, edit own only)' => ['exec', 'executive', false, false, ['U1', 'U2', 'U3'], 'executive', [1, 2, 3, 4, 5], [4], true, false];
-        yield 'agency_head (own OR unit_level_1)' => ['agency', 'agency_head', false, false, ['A', 'X2', 'X3'], 'agency_head', [1, 2, 3, 4], [4], true, false];
-        yield 'division_head (own OR unit_level_2)' => ['div', 'division_head', false, false, ['X1', 'D1', 'X3'], 'division_head', [1, 2, 4], [4], true, false];
-        yield 'group_head (own OR unit_level_3)' => ['grp', 'group_head', false, false, ['X1', 'X2', 'G1'], 'group_head', [1, 4], [4], true, false];
-        yield 'case_owner (own only)' => ['owner', 'case_owner', false, false, ['A', 'D1', 'G1'], 'case_owner', [1, 4], [1, 4], true, false];
-        yield 'unassigned authenticated defaults to case_owner' => ['owner', null, false, false, ['', '', ''], 'case_owner', [1, 4], [1, 4], true, false];
+        // actor, role, adminSession, superAdmin, sessionUnits[u1,u2,u3,u4], effectiveRole, readableCaseIds, writableCaseIds, create, admin
+        yield 'anonymous' => [null, null, false, false, ['', '', '', ''], 'anonymous', [], [], false, false];
+        yield 'admin (own only)' => ['admin', 'admin', true, false, ['U1', 'U2', 'U3', 'U4'], 'admin', [4, 5], [4, 5], true, true];
+        yield 'configured super-admin (own only)' => ['chief', null, false, true, ['U1', 'U2', 'U3', 'U4'], 'admin', [4], [4], true, true];
+        yield 'executive (all records, edit own only)' => ['exec', 'executive', false, false, ['U1', 'U2', 'U3', 'U4'], 'executive', [1, 2, 3, 4, 5], [4], true, false];
+        yield 'agency_head (own OR unit_level_1)' => ['agency', 'agency_head', false, false, ['A', '', '', ''], 'agency_head', [1, 2, 3, 4], [4], true, false];
+        yield 'division_head L1 (own OR unit_level_2)' => ['div1', 'division_head', false, false, ['A', 'D1', '', ''], 'division_head', [1, 2, 4], [4], true, false];
+        yield 'division_head L2 (own OR unit_level_3)' => ['div2', 'division_head', false, false, ['A', 'D1', 'S1', ''], 'division_head', [1, 4], [4], true, false];
+        yield 'group_head L4 (own OR unit_level_4)' => ['grp4', 'group_head', false, false, ['A', 'D1', 'S1', 'G1'], 'group_head', [1, 4], [4], true, false];
+        yield 'group_head legacy L3 fallback (own OR unit_level_3)' => ['grp3', 'group_head', false, false, ['A', 'D1', 'S1', ''], 'group_head', [1, 4], [4], true, false];
+        yield 'case_owner (own only)' => ['owner', 'case_owner', false, false, ['A', 'D1', 'S1', 'G1'], 'case_owner', [1, 4], [1, 4], true, false];
+        yield 'unassigned authenticated defaults to case_owner' => ['owner', null, false, false, ['', '', '', ''], 'case_owner', [1, 4], [1, 4], true, false];
     }
 
     #[DataProvider('actors')]
@@ -51,15 +53,16 @@ final class CaseScopeTest extends TestCase
             $sessionUnits[0],
             $sessionUnits[1],
             $sessionUnits[2],
+            $sessionUnits[3],
         );
 
-        // 5 cases covering unit hierarchy + cross-unit own case
+        // 5 cases covering 4-level unit hierarchy + cross-unit own case
         $cases = [
-            new CaseAccess(1, 'A', 'D1', 'G1', 'owner'),
-            new CaseAccess(2, 'A', 'D1', 'G2', 'peer'),
-            new CaseAccess(3, 'A', 'D2', 'G3', 'peer'),
-            new CaseAccess(4, 'B', 'D9', 'G9', $actor ?? 'someone'),
-            new CaseAccess(5, 'C', 'D8', 'G8', 'admin'),
+            new CaseAccess(1, 'A', 'D1', 'S1', 'owner', 'G1'),
+            new CaseAccess(2, 'A', 'D1', 'S2', 'peer', 'G2'),
+            new CaseAccess(3, 'A', 'D2', 'S3', 'peer', 'G3'),
+            new CaseAccess(4, 'B', 'D9', 'S9', $actor ?? 'someone', 'G9'),
+            new CaseAccess(5, 'C', 'D8', 'S8', 'admin', 'G8'),
         ];
 
         self::assertSame($effectiveRole, $scope->role->value);
@@ -134,7 +137,29 @@ final class CaseScopeTest extends TestCase
         self::assertSame('A', $user->scope->unit);
         self::assertSame('G', $user->scope->unitLevel2);
         self::assertSame('', $user->scope->unitLevel3);
+        self::assertSame('', $user->scope->unitLevel4);
+        self::assertSame([AccessRole::Admin], $user->scope->roles);
         self::assertSame('', $user->sessionUnitLevel2);
         self::assertSame('', $user->sessionUnitLevel3);
+        self::assertSame('', $user->sessionUnitLevel4);
+    }
+
+    public function testMultiRolePermanentSecretaryHasExecutiveAndAgencyHeadScopes(): void
+    {
+        $assignment = new AccessAssignment(
+            '1040000000001',
+            AccessRole::Executive,
+            'สำนักปลัดกรุงเทพมหานคร',
+            roles: [AccessRole::AgencyHead, AccessRole::Executive],
+        );
+        $scope = CaseScope::forActor('1040000000001', assignment: $assignment, sessionUnit: 'สำนักปลัดกรุงเทพมหานคร');
+
+        self::assertSame(AccessRole::Executive, $scope->role);
+        self::assertTrue($scope->hasRole(AccessRole::AgencyHead));
+        self::assertTrue($scope->hasRole(AccessRole::Executive));
+        self::assertTrue($scope->canViewDashboard());
+        self::assertTrue($scope->canRead(new CaseAccess(1, 'สำนักการศึกษา', 'สำนักงานการเจ้าหน้าที่', 'ส่วนการสรรหาและข้อมูลบุคคล', '1010101010002', 'กลุ่มงานวินัยและเสริมสร้างจริยธรรม')));
+        self::assertFalse($scope->canWrite(new CaseAccess(1, 'สำนักปลัดกรุงเทพมหานคร', '', '', '1040101010002', '')));
+        self::assertTrue($scope->canWrite(new CaseAccess(2, 'สำนักปลัดกรุงเทพมหานคร', '', '', '1040000000001', '')));
     }
 }

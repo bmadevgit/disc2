@@ -65,7 +65,7 @@ final class CaseVoter extends Voter
         $case = $this->cases->access($id);
         if ($case === null) {
             // Executive has unfiltered read visibility and can distinguish a missing record (404).
-            return $attribute === self::READ && $scope->role === AccessRole::Executive;
+            return $attribute === self::READ && $scope->hasRole(AccessRole::Executive);
         }
         return $attribute === self::READ ? $scope->canRead($case) : $scope->canWrite($case);
     }

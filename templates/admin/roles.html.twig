@@ -23,18 +23,6 @@
         }]) %}
     {% endfor %}
 
-    <section class="card hero">
-        <div>
-            <a class="back-link" href="{{ path('dashboard') }}">← กลับภาพรวม (Dashboard)</a>
-            <h1 class="section-title">กำหนดสิทธิ์ผู้ใช้งานระบบ</h1>
-            <div class="muted">บริหารจัดการบทบาท (Role) และขอบเขตการเข้าถึงข้อมูลสำนวนวินัย (ข้อมูลหน่วยงาน UnitLevel1–3 อ้างอิงจาก Auth Session)</div>
-        </div>
-        <div class="hero-actions">
-            <span class="pill workflow-clear tabular">ใช้งาน {{ activeCount }} บัญชี</span>
-            <span class="pill workflow-neutral tabular">ทั้งหมด {{ rows|length }} บัญชี</span>
-        </div>
-    </section>
-
     {% if app.request.query.has('saved') %}
         <div class="notice">บันทึกสิทธิ์ผู้ใช้งานเรียบร้อยแล้ว</div>
     {% elseif app.request.query.has('deleted') %}
@@ -46,47 +34,13 @@
     <section class="card">
         <div class="card-header">
             <div>
-                <h2 class="section-title"><span class="title-accent" aria-hidden="true"></span>เพิ่มหรือปรับปรุงสิทธิ์ผู้ใช้</h2>
-                <p class="card-subtitle">ระบุเลขประจำตัวประชาชน ชื่อแสดงผล และบทบาทของผู้ใช้งาน</p>
-            </div>
-        </div>
-        <form method="post" action="{{ path('access_roles_save') }}" class="grid">
-            <input type="hidden" name="csrf" value="{{ csrfToken }}">
-            <div>
-                <label>เลขประจำตัวประชาชน <span class="required-mark">*</span></label>
-                <input name="personal_id" placeholder="13 หลัก หรือรหัสอ้างอิง" required>
-            </div>
-            <div>
-                <label>ชื่อแสดงผล</label>
-                <input name="display_name" placeholder="ชื่อ-นามสกุลผู้ใช้งาน">
-            </div>
-            <div class="wide">
-                <label for="assign-access-role">Role</label>
-                <select id="assign-access-role" name="access_role">
-                    {% for roleKey, roleLabel in roleLabels %}
-                        <option value="{{ roleKey }}">{{ roleLabel }}</option>
-                    {% endfor %}
-                </select>
-                <small class="field-help" id="role-additive-help">ผู้ใช้ทุกคนมีสิทธิ์สร้างและแก้ไขสำนวนของตนเอง (case_owner) บทบาทที่เลือกจะกำหนดสิทธิ์การดูข้อมูลเพิ่มเติมหรือการจัดการระบบ</small>
-            </div>
-            <div>
-                <label class="workflow-checkbox">
-                    <input type="checkbox" name="active" checked> เปิดใช้งานสิทธิ์นี้
-                </label>
-            </div>
-            <div class="actions wide">
-                <button class="btn green">บันทึกสิทธิ์</button>
-            </div>
-        </form>
-    </section>
-
-    <section class="card">
-        <div class="card-header">
-            <div>
                 <h2 class="section-title"><span class="title-accent" aria-hidden="true"></span>รายชื่อผู้ได้รับสิทธิ์ในระบบ</h2>
                 <p class="card-subtitle">ดูรายละเอียด แก้ไขบทบาท เปิด/ปิดการใช้งาน หรือลบสิทธิ์ได้โดยตรงในตาราง</p>
             </div>
-            <span class="pill workflow-neutral tabular" id="roles-visible-count" data-total="{{ rows|length }}">ทั้งหมด {{ rows|length }} รายการ</span>
+            <div class="hero-actions">
+                <span class="pill workflow-neutral tabular" id="roles-visible-count" data-total="{{ rows|length }}">ทั้งหมด {{ rows|length }} รายการ</span>
+                <button type="button" id="btn-open-add-role" class="btn green">+ เพิ่มสิทธิ์ผู้ใช้งาน</button>
+            </div>
         </div>
 
         {% if rows %}
@@ -151,8 +105,11 @@
                                 <div class="muted tabular">{{ r.bma_personal_id }}</div>
                             </td>
                             <td>
-                                <span class="pill workflow-stage" title="{{ r.access_role }}">{{ roleLabel }}</span>
-                                <div class="muted role-code-hint">{{ r.access_role }}</div>
+                                {% set rowRoles = r.roles ?? [r.access_role] %}
+                                {% for roleCode in rowRoles %}
+                                    <span class="pill workflow-stage" title="{{ roleCode }}">{{ roleLabels[roleCode] ?? roleCode }}</span>
+                                {% endfor %}
+                                <div class="muted role-code-hint">{{ rowRoles|join(', ') }}</div>
                             </td>
                             <td>
                                 <span class="pill {{ r.active ? 'workflow-clear' : 'workflow-neutral' }}">{{ r.active ? 'ใช้งาน' : 'ปิด' }}</span>
@@ -458,7 +415,7 @@
                             <dd id="rv-role-description">-</dd>
                         </div>
                         <div class="meta-item" style="grid-column:1 / -1">
-                            <dt>ขอบเขตหน่วยงาน (UnitLevel1–3)</dt>
+                            <dt>ขอบเขตหน่วยงาน (UnitLevel1–4)</dt>
                             <dd class="muted">ดึงจาก Auth Session อัตโนมัติเมื่อผู้ใช้งานเข้าสู่ระบบ</dd>
                         </div>
                     </dl>
@@ -470,6 +427,117 @@
             </div>
         </div>
     </div>
+
+    <dialog id="add-role-modal" class="role-modal" aria-labelledby="add-role-modal-title">
+        <div class="role-modal-inner">
+            <div class="modal-header">
+                <div>
+                    <h2 id="add-role-modal-title" class="section-title" style="margin:0">
+                        <span class="title-accent" aria-hidden="true"></span>
+                        เพิ่มสิทธิ์ผู้ใช้งาน
+                    </h2>
+                    <div class="muted" style="font-size:12.5px;margin-top:3px">ระบุเลขประจำตัวประชาชน ชื่อแสดงผล และบทบาทของผู้ใช้งาน</div>
+                </div>
+                <button type="button" id="btn-close-add-role" class="modal-close-btn" aria-label="ปิดหน้าต่าง">×</button>
+            </div>
+            <form id="add-role-form" method="post" action="{{ path('access_roles_save') }}" class="grid role-modal-form">
+                <input type="hidden" name="csrf" value="{{ csrfToken }}">
+                <input type="hidden" name="active" value="1">
+                <div>
+                    <label for="add-role-personal-id">เลขประจำตัวประชาชน <span class="required-mark">*</span></label>
+                    <input id="add-role-personal-id" name="personal_id" placeholder="13 หลัก หรือรหัสอ้างอิง" required>
+                </div>
+                <div>
+                    <label for="add-role-display-name">ชื่อแสดงผล</label>
+                    <input id="add-role-display-name" name="display_name" placeholder="ชื่อ-นามสกุลผู้ใช้งาน">
+                </div>
+                <div class="wide">
+                    <label for="assign-access-role">Role</label>
+                    <select id="assign-access-role" name="access_role">
+                        {% for roleKey, roleLabel in roleLabels %}
+                            <option value="{{ roleKey }}">{{ roleLabel }}</option>
+                        {% endfor %}
+                    </select>
+                    <small class="field-help" id="role-additive-help">ผู้ใช้ทุกคนมีสิทธิ์สร้างและแก้ไขสำนวนของตนเอง (case_owner) บทบาทที่เลือกจะกำหนดสิทธิ์การดูข้อมูลเพิ่มเติมหรือการจัดการระบบ</small>
+                </div>
+                <div class="modal-footer wide role-modal-footer">
+                    <button type="button" id="btn-cancel-add-role" class="btn gray">ยกเลิก</button>
+                    <button type="submit" class="btn green">บันทึกสิทธิ์</button>
+                </div>
+            </form>
+        </div>
+    </dialog>
+
+    <style>
+        .role-modal {
+            width: min(640px, calc(100% - 2rem));
+            max-width: 100%;
+            max-height: 90vh;
+            padding: 0;
+            margin: auto;
+            border: 1px solid var(--bma-line, #d1d5db);
+            border-radius: var(--radius-xl, 14px);
+            background: #ffffff;
+            box-shadow: 0 24px 48px rgba(15, 23, 42, 0.24);
+            overflow: hidden;
+        }
+        .role-modal::backdrop {
+            background: rgba(15, 23, 42, 0.52);
+            backdrop-filter: blur(2px);
+        }
+        .role-modal-inner {
+            display: flex;
+            flex-direction: column;
+            max-height: 90vh;
+        }
+        .role-modal-form {
+            padding: 20px 22px 0;
+            overflow-y: auto;
+        }
+        .role-modal-footer {
+            margin: 8px -22px 0;
+            padding: 14px 22px;
+        }
+    </style>
+
+    <script>
+        (() => {
+            const openBtn = document.getElementById('btn-open-add-role');
+            const modal = document.getElementById('add-role-modal');
+            const form = document.getElementById('add-role-form');
+            const closeBtn = document.getElementById('btn-close-add-role');
+            const cancelBtn = document.getElementById('btn-cancel-add-role');
+            const personalIdInput = document.getElementById('add-role-personal-id');
+
+            if (!openBtn || !modal || !form) return;
+
+            openBtn.addEventListener('click', () => {
+                form.reset();
+                if (typeof modal.showModal === 'function') {
+                    modal.showModal();
+                } else {
+                    modal.setAttribute('open', '');
+                }
+                personalIdInput?.focus();
+            });
+
+            const closeModal = () => {
+                if (typeof modal.close === 'function' && modal.open) {
+                    modal.close();
+                } else {
+                    modal.removeAttribute('open');
+                }
+            };
+
+            closeBtn?.addEventListener('click', closeModal);
+            cancelBtn?.addEventListener('click', closeModal);
+            modal.addEventListener('click', (event) => {
+                if (event.target === modal) {
+                    closeModal();
+                }
+            });
+        })();
+    </script>
 
     <script src="{{ asset('assets/workflow.js') }}?v=roles-manage" defer></script>
 {% endblock %}

@@ -1,22 +1,12 @@
 {% extends 'layout.html.twig' %}
-{% block title %}4.1 ติดตามสถานะส่งต่อ ก.ก. · ติดตามผลและการพิจารณาของ ก.ก. · BMA DCTS{% endblock %}
-{% block breadcrumb_parents %}<span class="breadcrumb-sep" aria-hidden="true">›</span><a href="{{ path('csc_tracking') }}">4. ติดตามผลและการพิจารณาของ ก.ก.</a>{% endblock %}
-{% block breadcrumb %}4.1 ติดตามสถานะส่งต่อ ก.ก.{% endblock %}
+{% block title %}ติดตามสถานะส่งต่อ ก.ก. · ติดตามผลและการพิจารณาของ ก.ก. · BMA DCTS{% endblock %}
+{% block breadcrumb_parents %}<span class="breadcrumb-sep" aria-hidden="true">›</span><a href="{{ path('csc_tracking') }}">ติดตามผลและการพิจารณาของ ก.ก.</a>{% endblock %}
+{% block breadcrumb %}ติดตามสถานะส่งต่อ ก.ก.{% endblock %}
 {% block page_title %}ติดตามสถานะส่งต่อ ก.ก.{% endblock %}
 {% block nav_active %}csc_tracking{% endblock %}
 {% block content %}
     {% set submittedCount = records|filter(r => r.report_kk_date != '' or r.reports|length > 0)|length %}
     {% set resolvedCount = records|filter(r => r.kk_resolution != '' or r.kk_resolution_date != '')|length %}
-
-    <section class="card hero">
-        <div>
-            <h1 class="section-title">4.1 ติดตามสถานะส่งต่อ ก.ก. (External CSC Submission &amp; Resolutions)</h1>
-            <div class="muted">ติดตามสถานะหลังจากส่งเอกสารเข้าสู่ระบบ ก.ก. (หน่วยงาน ข) · เลขรับ ก.ก., การพิจารณาของ อ.ก.ก. วิสามัญฯ และมติ ก.ก.</div>
-        </div>
-        <div class="hero-actions">
-            <a class="btn secondary" href="{{ path('csc_penalties') }}">4.2 รายงานผลและการลงโทษ →</a>
-        </div>
-    </section>
 
     <section class="pipeline-kpi-grid" aria-label="สรุปสถานะการส่งต่อ ก.ก.">
         <div class="metric">

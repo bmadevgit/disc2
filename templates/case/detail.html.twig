@@ -1,7 +1,7 @@
 {% extends 'layout.html.twig' %}
 {% block title %}สำนวน {{ case['เลขที่สำนวน'] ?: '#' ~ id }} · BMA DCTS{% endblock %}
 {% block breadcrumb_parents %}<span class="breadcrumb-sep" aria-hidden="true">›</span><a href="{{ path('case_index') }}">สำนวนทั้งหมด</a><span class="breadcrumb-sep" aria-hidden="true">›</span><a href="{{ path('case_detail', {id: id}) }}">สำนวน {{ case['เลขที่สำนวน'] ?: '#' ~ id }}</a>{% endblock %}
-{% block breadcrumb %}{{ {1:'1 ข้อมูลสำนวน',2:'2 สืบสวนข้อเท็จจริง',3:'3 สอบสวนทางวินัย',4:'4 คำสั่ง/รายงาน ก.ก.'}[page] ?? '1 ข้อมูลสำนวน' }}{% endblock %}
+{% block breadcrumb %}{{ {1: '1 ข้อมูลสำนวน', 2: '2 สืบสวนข้อเท็จจริง', 3: '3 สอบสวนทางวินัย', 4: '4 คำสั่ง/รายงาน ก.ก.'} [page] ?? '1 ข้อมูลสำนวน' }}{% endblock %}
 {% block page_title %}สำนวน {{ case['เลขที่สำนวน'] ?: '#' ~ id }}{% endblock %}
 {% block nav_active %}case_detail{% endblock %}
 {% block content %}
@@ -17,15 +17,15 @@
     </section>
 
     {% if app.request.query.has('saved') %}
-        <div class="notice">บันทึกข้อมูล UAT แล้ว</div>
+        <div class="notice">บันทึกข้อมูลแล้ว</div>
     {% endif %}
     {% if not subjects %}
         <div class="notice warn">ข้อมูลเดิมยังไม่มีผู้ถูกกล่าวหารายบุคคล กรุณาเพิ่มในหน้า 1 ก่อนดำเนินขั้นตอนถัดไป</div>
     {% endif %}
 
     <nav class="tabs" aria-label="ขั้นตอนการดำเนินการสำนวน">
-        {% for n, label in {1:'1 ข้อมูลสำนวน',2:'2 สืบสวนข้อเท็จจริง',3:'3 สอบสวนทางวินัย',4:'4 คำสั่ง/รายงาน ก.ก.'} %}
-            <a class="{{ page==n?'active':'' }}" href="{{ path('case_detail', {id: id, page: n}) }}"{% if page==n %} aria-current="page"{% endif %}>{{ label }}</a>
+        {% for n, label in {1: '1 ข้อมูลสำนวน', 2: '2 สืบสวนข้อเท็จจริง', 3: '3 สอบสวนทางวินัย', 4: '4 คำสั่ง/รายงาน ก.ก.'} %}
+            <a class="{{ page == n ? 'active' : '' }}" href="{{ path('case_detail', {id: id, page: n}) }}"{% if page == n %} aria-current="page"{% endif %}>{{ label }}</a>
         {% endfor %}
     </nav>
 

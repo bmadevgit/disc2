@@ -12,6 +12,7 @@ final readonly class CaseAccess
         public ?string $unitLevel2,
         public ?string $unitLevel3,
         public string $createdBy = '',
+        public ?string $unitLevel4 = '',
     ) {
     }
 

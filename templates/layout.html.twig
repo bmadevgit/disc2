@@ -37,7 +37,7 @@
                 </a>
             </div>
 
-            <nav class="sidebar-nav" aria-label="โครงสร้างเมนู 5 ขั้นตอน">
+            <nav class="sidebar-nav" aria-label="">
                 {% if canDashboard %}
                     <a class="sidebar-link{{ activeNav in ['dashboard', 'dashboard_clean'] ? ' active' }}" href="{{ path('dashboard') }}">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -51,138 +51,115 @@
                 {% endif %}
 
                 {% set stage1Active = activeNav in ['case_index', 'case_home', 'case_create', 'case_intake_view', 'case_detail', 'case_detail_clean', 'subject_detail', 'subject_detail_clean'] %}
-                    {% set stage2Active = activeNav in ['investigation_index', 'investigation_create', 'investigation_edit'] %}
-                    {% set stage3Active = activeNav in ['inquiry_index', 'inquiry_create', 'discipline_track', 'discipline_track_clean', 'discipline_results', 'discipline_results_clean'] %}
-                    {% set stage4Active = activeNav in ['csc_tracking', 'csc_penalties'] %}
-                    {% set stage5Active = activeNav in ['appeals_index'] %}
+                {% set stage2Active = activeNav in ['investigation_index', 'investigation_create', 'investigation_edit'] %}
+                {% set stage3Active = activeNav in ['inquiry_index', 'inquiry_create', 'discipline_track', 'discipline_track_clean', 'discipline_results', 'discipline_results_clean'] %}
+                {% set stage4Active = activeNav in ['csc_tracking', 'csc_penalties'] %}
+                {% set stage5Active = activeNav in ['appeals_index'] %}
 
-                    <div class="sidebar-section-label">กระบวนการงานวินัย (5 ขั้นตอน)</div>
+                <div class="sidebar-section-label">กระบวนการงานวินัย</div>
 
-                    {# 1. ทะเบียนเรื่อง (Intake) #}
-                    <details class="sidebar-group" open>
-                        <summary class="sidebar-group-summary{{ stage1Active ? ' is-current' }}">
-                            <span class="sidebar-stage-num">1</span>
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                <polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/>
-                                <path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>
-                            </svg>
-                            <span class="sidebar-group-title">ทะเบียนเรื่อง</span>
-                            <span class="sidebar-chevron" aria-hidden="true"></span>
-                        </summary>
-                        <div class="sidebar-subnav">
-                            <a class="sidebar-sublink{{ activeNav in ['case_index', 'case_home', 'case_intake_view', 'case_detail', 'case_detail_clean', 'subject_detail', 'subject_detail_clean'] ? ' active' }}" href="{{ path('case_index') }}">
-                                <span class="sidebar-subnum">1.1</span>
-                                <span>เรื่องทั้งหมด</span>
+                {# 1. ทะเบียนเรื่อง (Intake) #}
+                <details class="sidebar-group"{{ stage1Active ? ' open' : '' }}>
+                    <summary class="sidebar-group-summary{{ stage1Active ? ' is-current' }}">
+                        <span class="sidebar-stage-num">1</span>
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/>
+                            <path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>
+                        </svg>
+                        <span class="sidebar-group-title">ทะเบียนเรื่อง</span>
+                        <span class="sidebar-chevron" aria-hidden="true"></span>
+                    </summary>
+                    <div class="sidebar-subnav">
+                        <a class="sidebar-sublink{{ activeNav in ['case_index', 'case_home', 'case_intake_view', 'case_detail', 'case_detail_clean', 'subject_detail', 'subject_detail_clean'] ? ' active' }}" href="{{ path('case_index') }}">
+                            <span class="sidebar-subnum"></span>
+                            <span>เรื่องทั้งหมด</span>
+                        </a>
+                        {% if is_granted('CASE_CREATE') %}
+                            <a class="sidebar-sublink{{ activeNav == 'case_create' ? ' active' }}" href="{{ path('case_create') }}">
+                                <span class="sidebar-subnum"></span>
+                                <span>รับเรื่อง</span>
                             </a>
-                            {% if is_granted('CASE_CREATE') %}
-                                <a class="sidebar-sublink{{ activeNav == 'case_create' ? ' active' }}" href="{{ path('case_create') }}">
-                                    <span class="sidebar-subnum">1.2</span>
-                                    <span>รับเรื่อง</span>
-                                </a>
-                            {% endif %}
-                        </div>
-                    </details>
+                        {% endif %}
+                    </div>
+                </details>
 
-                    {# 2. สำนวนสืบสวน (Fact-Finding Investigation) #}
-                    <details class="sidebar-group"{{ stage2Active ? ' open' : '' }}>
-                        <summary class="sidebar-group-summary{{ stage2Active ? ' is-current' }}">
-                            <span class="sidebar-stage-num">2</span>
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                <circle cx="11" cy="11" r="7"/>
-                                <path d="m21 21-4.3-4.3"/>
-                                <path d="M11 8v6"/>
-                                <path d="M8 11h6"/>
-                            </svg>
-                            <span class="sidebar-group-title">สำนวนสืบสวน</span>
-                            <span class="sidebar-chevron" aria-hidden="true"></span>
-                        </summary>
-                        <div class="sidebar-subnav">
-                            <a class="sidebar-sublink{{ activeNav == 'investigation_index' ? ' active' }}" href="{{ path('investigation_index') }}">
-                                <span class="sidebar-subnum">2.1</span>
-                                <span>สำนวนสืบสวนทั้งหมด</span>
+                {# 2. สำนวนสืบสวน (Fact-Finding Investigation) #}
+                <details class="sidebar-group"{{ stage2Active ? ' open' : '' }}>
+                    <summary class="sidebar-group-summary{{ stage2Active ? ' is-current' }}">
+                        <span class="sidebar-stage-num">2</span>
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <circle cx="11" cy="11" r="7"/>
+                            <path d="m21 21-4.3-4.3"/>
+                            <path d="M11 8v6"/>
+                            <path d="M8 11h6"/>
+                        </svg>
+                        <span class="sidebar-group-title">สำนวนสืบสวน</span>
+                        <span class="sidebar-chevron" aria-hidden="true"></span>
+                    </summary>
+                    <div class="sidebar-subnav">
+                        <a class="sidebar-sublink{{ activeNav == 'investigation_index' ? ' active' }}" href="{{ path('investigation_index') }}">
+                            <span class="sidebar-subnum"></span>
+                            <span>สำนวนสืบสวนทั้งหมด</span>
+                        </a>
+                        {% if is_granted('CASE_CREATE') %}
+                            <a class="sidebar-sublink{{ activeNav == 'investigation_create' ? ' active' }}" href="{{ path('investigation_create') }}">
+                                <span class="sidebar-subnum"></span>
+                                <span>สร้างสำนวนสืบสวน</span>
                             </a>
-                            {% if is_granted('CASE_CREATE') %}
-                                <a class="sidebar-sublink{{ activeNav == 'investigation_create' ? ' active' }}" href="{{ path('investigation_create') }}">
-                                    <span class="sidebar-subnum">2.2</span>
-                                    <span>สร้างสำนวนสืบสวน</span>
-                                </a>
-                            {% endif %}
-                        </div>
-                    </details>
+                        {% endif %}
+                    </div>
+                </details>
 
-                    {# 3. สำนวนสอบสวน (Formal Disciplinary Inquiry) #}
-                    <details class="sidebar-group"{{ stage3Active ? ' open' : '' }}>
-                        <summary class="sidebar-group-summary{{ stage3Active ? ' is-current' }}">
-                            <span class="sidebar-stage-num">3</span>
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                <path d="m14 13-7.5 7.5c-.83.83-2.17.83-3 0 0 0 0 0 0 0a2.12 2.12 0 0 1 0-3L11 10"/>
-                                <path d="m16 16 6-6"/>
-                                <path d="m8 8 6-6"/>
-                                <path d="m9 7 8 8"/>
-                                <path d="m21 11-8-8"/>
-                            </svg>
-                            <span class="sidebar-group-title">สำนวนสอบสวน</span>
-                            <span class="sidebar-chevron" aria-hidden="true"></span>
-                        </summary>
-                        <div class="sidebar-subnav">
-                            <a class="sidebar-sublink{{ activeNav in ['inquiry_index', 'discipline_track', 'discipline_track_clean', 'discipline_results', 'discipline_results_clean'] ? ' active' }}" href="{{ path('inquiry_index') }}">
-                                <span class="sidebar-subnum">3.1</span>
-                                <span>สำนวนสอบสวนทั้งหมด</span>
+                {# 3. สำนวนสอบสวน (Formal Disciplinary Inquiry) #}
+                <details class="sidebar-group"{{ stage3Active ? ' open' : '' }}>
+                    <summary class="sidebar-group-summary{{ stage3Active ? ' is-current' }}">
+                        <span class="sidebar-stage-num">3</span>
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="m14 13-7.5 7.5c-.83.83-2.17.83-3 0 0 0 0 0 0 0a2.12 2.12 0 0 1 0-3L11 10"/>
+                            <path d="m16 16 6-6"/>
+                            <path d="m8 8 6-6"/>
+                            <path d="m9 7 8 8"/>
+                            <path d="m21 11-8-8"/>
+                        </svg>
+                        <span class="sidebar-group-title">สำนวนสอบสวน</span>
+                        <span class="sidebar-chevron" aria-hidden="true"></span>
+                    </summary>
+                    <div class="sidebar-subnav">
+                        <a class="sidebar-sublink{{ activeNav in ['inquiry_index', 'discipline_track', 'discipline_track_clean', 'discipline_results', 'discipline_results_clean'] ? ' active' }}" href="{{ path('inquiry_index') }}">
+                            <span class="sidebar-subnum"></span>
+                            <span>สำนวนสอบสวนทั้งหมด</span>
+                        </a>
+                        {% if is_granted('CASE_CREATE') %}
+                            <a class="sidebar-sublink{{ activeNav == 'inquiry_create' ? ' active' }}" href="{{ path('inquiry_create') }}">
+                                <span class="sidebar-subnum"></span>
+                                <span>สร้างสำนวนสอบสวน</span>
                             </a>
-                            {% if is_granted('CASE_CREATE') %}
-                                <a class="sidebar-sublink{{ activeNav == 'inquiry_create' ? ' active' }}" href="{{ path('inquiry_create') }}">
-                                    <span class="sidebar-subnum">3.2</span>
-                                    <span>สร้างสำนวนสอบสวน</span>
-                                </a>
-                            {% endif %}
-                        </div>
-                    </details>
+                        {% endif %}
+                    </div>
+                </details>
 
-                    {# 4. ติดตามผลและการพิจารณาของ ก.ก. (CSC Tracking & Reporting) #}
-                    <details class="sidebar-group"{{ stage4Active ? ' open' : '' }}>
-                        <summary class="sidebar-group-summary{{ stage4Active ? ' is-current' }}">
-                            <span class="sidebar-stage-num">4</span>
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                <path d="M9 11l3 3L22 4"/>
-                                <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>
-                            </svg>
-                            <span class="sidebar-group-title">ติดตามผลและการพิจารณาของ ก.ก.</span>
-                            <span class="sidebar-chevron" aria-hidden="true"></span>
-                        </summary>
-                        <div class="sidebar-subnav">
-                            <a class="sidebar-sublink{{ activeNav == 'csc_tracking' ? ' active' }}" href="{{ path('csc_tracking') }}">
-                                <span class="sidebar-subnum">4.1</span>
-                                <span>ติดตามสถานะส่งต่อ ก.ก.</span>
-                            </a>
-                            <a class="sidebar-sublink{{ activeNav == 'csc_penalties' ? ' active' }}" href="{{ path('csc_penalties') }}">
-                                <span class="sidebar-subnum">4.2</span>
-                                <span>รายงานผลและการลงโทษ</span>
-                            </a>
-                        </div>
-                    </details>
-
-                    {# 5. การอุทธรณ์และคดีปกครอง (Appeals & Administrative Court) #}
-                    {# <details class="sidebar-group"{{ stage5Active ? ' open' : '' }}>
-                        <summary class="sidebar-group-summary{{ stage5Active ? ' is-current' }}">
-                            <span class="sidebar-stage-num">5</span>
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                <path d="m16 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/>
-                                <path d="m2 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/>
-                                <path d="M7 21h10"/>
-                                <path d="M12 3v18"/>
-                                <path d="M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2"/>
-                            </svg>
-                            <span class="sidebar-group-title">การอุทธรณ์และคดีปกครอง</span>
-                            <span class="sidebar-chevron" aria-hidden="true"></span>
-                        </summary>
-                        <div class="sidebar-subnav">
-                            <span class="sidebar-sublink is-disabled" aria-disabled="true" title="ปิดการใช้งานชั่วคราว">
-                                <span class="sidebar-subnum">5.1</span>
-                                <span>บันทึกผลอุทธรณ์และคดีปกครอง</span>
-                                <span class="sidebar-disabled-tag">ปิดใช้งาน</span>
-                            </span>
-                        </div>
-                    </details> #}
+                {# 4. ติดตามผลและการพิจารณาของ ก.ก. (CSC Tracking & Reporting) #}
+                <details class="sidebar-group"{{ stage4Active ? ' open' : '' }}>
+                    <summary class="sidebar-group-summary{{ stage4Active ? ' is-current' }}">
+                        <span class="sidebar-stage-num">4</span>
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M9 11l3 3L22 4"/>
+                            <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>
+                        </svg>
+                        <span class="sidebar-group-title">ติดตามผลและการพิจารณาของ ก.ก.</span>
+                        <span class="sidebar-chevron" aria-hidden="true"></span>
+                    </summary>
+                    <div class="sidebar-subnav">
+                        <a class="sidebar-sublink{{ activeNav == 'csc_tracking' ? ' active' }}" href="{{ path('csc_tracking') }}">
+                            <span class="sidebar-subnum"></span>
+                            <span>ติดตามสถานะส่งต่อ ก.ก.</span>
+                        </a>
+                        <a class="sidebar-sublink{{ activeNav == 'csc_penalties' ? ' active' }}" href="{{ path('csc_penalties') }}">
+                            <span class="sidebar-subnum"></span>
+                            <span>รายงานผลและการลงโทษ</span>
+                        </a>
+                    </div>
+                </details>
 
                 {% if isAdmin %}
                     <div class="sidebar-section-label">ผู้ดูแลระบบ</div>
@@ -198,7 +175,7 @@
         </div>
 
         <div class="sidebar-footer">
-            <span class="sidebar-version">Version 1.0.0</span>
+            <span class="sidebar-version">Version 1.0.1</span>
             {# <span class="sidebar-env-pill"></span> #}
         </div>
     </aside>

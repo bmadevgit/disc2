@@ -20,10 +20,10 @@ final class VoterTest extends SyntheticDatabaseTestCase
         $this->copiedFixture();
         $db = new PDO('sqlite:'.$this->path, options: [PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
         $db->exec("UPDATE cases SET submitted_by_id='owner' WHERE id=1;
-            UPDATE uat_case_meta SET unit_level1='A',unit_level2='D1',unit_level3='G1' WHERE case_id=1;
+            UPDATE uat_case_meta SET unit_level1='A',unit_level2='D1',unit_level3='S1',unit_level4='G1' WHERE case_id=1;
             INSERT INTO cases(id,submitted_by_id) VALUES(2,'other'),(3,'other'),(4,'admin');
-            INSERT INTO uat_case_meta(case_id,unit_level1,unit_level2,unit_level3) VALUES
-            (2,'A','D1','G2'),(3,'A','D2','G3'),(4,'B','D9','G9')");
+            INSERT INTO uat_case_meta(case_id,unit_level1,unit_level2,unit_level3,unit_level4) VALUES
+            (2,'A','D1','S2','G2'),(3,'A','D2','S3','G3'),(4,'B','D9','S9','G9')");
         $kernel = new Kernel('test', true);
         $kernel->boot();
         try {
@@ -32,24 +32,27 @@ final class VoterTest extends SyntheticDatabaseTestCase
             $tokens = $services->get('security.token_storage');
             $checker = $services->get('security.authorization_checker');
 
-            // id, role, session[u1,u2,u3], readable, writable, create, dashboard, admin
+            // id, roles, session[u1,u2,u3,u4], readable, writable, create, dashboard, admin
             $rows = [
-                [null, null, ['', '', ''], [], [], false, false, false],
-                ['admin', 'admin', ['A', 'D1', 'G1'], [4], [4], true, true, true],
-                ['super', null, ['A', 'D1', 'G1'], [], [], true, true, true],
-                ['exec', 'executive', ['A', 'D1', 'G1'], [1, 2, 3, 4], [], true, true, false],
-                ['agency', 'agency_head', ['A', 'D9', 'G9'], [1, 2, 3], [], true, true, false],
-                ['div', 'division_head', ['B', 'D1', 'G9'], [1, 2], [], true, true, false],
-                ['grp', 'group_head', ['B', 'D9', 'G1'], [1], [], true, true, false],
-                ['owner', 'case_owner', ['B', 'D9', 'G9'], [1], [1], true, false, false],
-                ['other', 'case_owner', ['A', 'D1', 'G1'], [2, 3], [2, 3], true, false, false],
-                ['unassigned', null, ['', '', ''], [], [], true, false, false],
+                [null, [], ['', '', '', ''], [], [], false, false, false],
+                ['admin', ['admin'], ['A', 'D1', 'S1', 'G1'], [4], [4], true, true, true],
+                ['super', [], ['A', 'D1', 'S1', 'G1'], [], [], true, true, true],
+                ['exec', ['executive'], ['A', 'D1', 'S1', 'G1'], [1, 2, 3, 4], [], true, true, false],
+                ['perm_sec', ['agency_head', 'executive'], ['A', '', '', ''], [1, 2, 3, 4], [], true, true, false],
+                ['agency', ['agency_head'], ['A', '', '', ''], [1, 2, 3], [], true, true, false],
+                ['div1', ['division_head'], ['A', 'D1', '', ''], [1, 2], [], true, true, false],
+                ['div2', ['division_head'], ['A', 'D1', 'S1', ''], [1], [], true, true, false],
+                ['grp', ['group_head'], ['A', 'D1', 'S1', 'G1'], [1], [], true, true, false],
+                ['owner', ['case_owner'], ['B', 'D9', 'S9', 'G9'], [1], [1], true, false, false],
+                ['other', ['case_owner'], ['A', 'D1', 'S1', 'G1'], [2, 3], [2, 3], true, false, false],
+                ['unassigned', [], ['', '', '', ''], [], [], true, false, false],
             ];
 
-            foreach ($rows as [$id, $role, $units, $readable, $writable, $create, $dashboard, $admin]) {
-                $assignment = $role ? new AccessAssignment($id, AccessRole::from($role)) : null;
-                $scope = CaseScope::forActor($id, $id === 'admin', $id === 'super', $assignment, $units[0], $units[1], $units[2]);
-                $user = new User($scope, 'Synthetic actor', 'demo', true, $units[0], '', $units[1], $units[2]);
+            foreach ($rows as [$id, $roles, $units, $readable, $writable, $create, $dashboard, $admin]) {
+                $roleEnums = array_map(static fn (string $r): AccessRole => AccessRole::from($r), $roles);
+                $assignment = $roleEnums !== [] ? new AccessAssignment($id, $roleEnums[0], roles: $roleEnums) : null;
+                $scope = CaseScope::forActor($id, $id === 'admin', $id === 'super', $assignment, $units[0], $units[1], $units[2], $units[3]);
+                $user = new User($scope, 'Synthetic actor', 'demo', true, $units[0], '', $units[1], $units[2], $units[3]);
                 $tokens->setToken($id ? new UsernamePasswordToken($user, 'main', $user->getRoles()) : null);
 
                 self::assertSame($admin, $checker->isGranted('DISC_ADMIN'), (string)$id);

@@ -71,7 +71,9 @@ final class ReadPagesTest extends SyntheticDatabaseTestCase
             } elseif ($role !== 'admin') {
                 $actorId = $name === 'demo-reader' ? '3' : '2';
                 $assignment = $role === 'other' ? 'case_owner' : $role;
-                $this->db->prepare('UPDATE uat_access_assignments SET access_role=?, active=1 WHERE bma_personal_id=?')->execute([$assignment, $actorId]);
+                $unitLevel3 = $role === 'division_head' ? '' : 'G1';
+                $this->db->prepare('UPDATE uat_access_assignments SET access_role=?, unit_level3=?, active=1 WHERE bma_personal_id=?')
+                    ->execute([$assignment, $unitLevel3, $actorId]);
                 if ($role === 'other') {
                     $this->db->exec("UPDATE cases SET submitted_by_id='3' WHERE id=3");
                 }

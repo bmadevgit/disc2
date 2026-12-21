@@ -1,10 +1,10 @@
 {% extends 'layout.html.twig' %}
 {% set isEdit = (mode ?? 'create') == 'edit' %}
 {% set canEdit = edit ?? true %}
-{% block title %}{{ isEdit ? ('ข้อมูลเรื่อง ' ~ intake.case_number ~ ' · ทะเบียนเรื่อง') : '1.2 รับเรื่อง · ทะเบียนเรื่อง' }} · BMA DCTS{% endblock %}
-{% block breadcrumb_parents %}<span class="breadcrumb-sep" aria-hidden="true">›</span><a href="{{ path('case_index') }}">1. ทะเบียนเรื่อง</a>{% if isEdit %}<span class="breadcrumb-sep" aria-hidden="true">›</span><a href="{{ path('case_index') }}">1.1 เรื่องทั้งหมด</a>{% endif %}{% endblock %}
-{% block breadcrumb %}{{ isEdit ? intake.case_number : '1.2 รับเรื่อง' }}{% endblock %}
-{% block page_title %}{{ isEdit ? ((canEdit ? 'ทะเบียนเรื่อง — ดู / แก้ไขเรื่อง ' : 'ทะเบียนเรื่อง — ดูข้อมูลเรื่อง ') ~ intake.case_number) : 'ทะเบียนเรื่อง — รับเรื่อง' }}{% endblock %}
+{% block title %}{{ isEdit ? ('ข้อมูลเรื่อง ' ~ intake.case_number ~ ' · ทะเบียนเรื่อง') : 'รับเรื่อง · ทะเบียนเรื่อง' }} · BMA DCTS{% endblock %}
+{% block breadcrumb_parents %}<span class="breadcrumb-sep" aria-hidden="true">›</span><a href="{{ path('case_index') }}">ทะเบียนเรื่อง</a>{% if isEdit %}<span class="breadcrumb-sep" aria-hidden="true">›</span><a href="{{ path('case_index') }}">เรื่องทั้งหมด</a>{% endif %}{% endblock %}
+{% block breadcrumb %}{{ isEdit ? intake.case_number : 'รับเรื่อง' }}{% endblock %}
+{% block page_title %}{{ isEdit ? ((canEdit ? 'ทะเบียนเรื่อง — ดู / แก้ไขเรื่อง ' : 'ทะเบียนเรื่อง: ดูข้อมูลเรื่อง ') ~ intake.case_number) : 'ทะเบียนเรื่อง: รับเรื่อง' }}{% endblock %}
 {% block nav_active %}{{ isEdit ? 'case_intake_view' : 'case_create' }}{% endblock %}
 {% block content %}
     {% set agencyGroups = constant('App\\Domain\\CaseFile\\BmaAgency::GROUPS') %}
@@ -48,23 +48,9 @@
         <input type="hidden" id="responsible-unit-hidden" name="responsible_unit" value="{{ intake.responsible_unit ?: (app.user.scope.unit ?: app.user.sessionUnit) }}">
         <input type="hidden" id="unit-level2-hidden" name="unit_level2" value="{{ intake.unit_level2 ?: (app.user.scope.unitLevel2 ?: app.user.sessionUnitLevel2) }}">
         <input type="hidden" id="unit-level3-hidden" name="unit_level3" value="{{ intake.unit_level3 ?: (app.user.scope.unitLevel3 ?: app.user.sessionUnitLevel3) }}">
+        <input type="hidden" id="unit-level4-hidden" name="unit_level4" value="{{ intake.unit_level4 ?: (app.user.scope.unitLevel4 ?: app.user.sessionUnitLevel4) }}">
         <input type="hidden" id="primary-source-hidden" name="source_type" value="{{ savedSources[0].source_type ?? '' }}">
         <input type="hidden" id="primary-source-other-hidden" name="source_other" value="{{ savedSources[0].source_other ?? '' }}">
-
-        {# <div class="notice info" style="margin-bottom:0;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px">
-            <span>
-                {% if isEdit %}
-                    <strong>ทะเบียนเรื่อง ({{ intake.case_number }}):</strong> ตรวจสอบหรือแก้ไขข้อมูลเรื่อง หน่วยงานผู้รับผิดชอบ และเอกสารต้นเรื่อง
-                {% else %}
-                    <strong>ขั้นตอนที่ 1 (ทะเบียนเรื่อง — Intake):</strong> บันทึกเฉพาะข้อมูลเรื่อง หน่วยงานผู้รับผิดชอบ และเอกสารต้นเรื่อง (การระบุประเภทสำนวนและผู้ถูกกล่าวหาจะดำเนินการใน <strong>เมนู 2: สำนวนสืบสวน</strong>)
-                {% endif %}
-            </span>
-            {% if isEdit %}
-                <span class="pill {{ canEdit ? 'workflow-clear' : 'readonly' }}">{{ canEdit ? 'แก้ไขได้' : 'อ่านอย่างเดียว' }}</span>
-            {% endif %}
-        </div> #}
-
-        {# <div id="intake-validation-summary" class="notice danger" role="alert" hidden></div> #}
 
         {# =====================================================
            ส่วนที่ 1: ข้อมูลเรื่อง (Case Information)
@@ -76,7 +62,6 @@
                         <span class="intake-section-badge">ส่วนที่ 1</span>
                         ข้อมูลเรื่อง (Case Information)
                     </h2>
-                    {# <p id="new-case-status" class="card-subtitle" aria-live="polite">ตรวจสอบรหัสเรื่องอัตโนมัติ และระบุชื่อเรื่อง/สรุปย่อสำหรับค้นหา</p> #}
                 </div>
             </div>
 
@@ -84,14 +69,6 @@
                 <div class="intake-field wide">
                     <div class="intake-label-row">
                         <label for="case-number-input">รหัสเรื่อง (อัตโนมัติ)</label>
-                        {# <span class="auto-badge">
-                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                <path d="M12 2v4"/><path d="m16.2 7.8 2.9-2.9"/><path d="M18 12h4"/>
-                                <path d="m16.2 16.2 2.9 2.9"/><path d="M12 18v4"/><path d="m4.9 19.1 2.9-2.9"/>
-                                <path d="M2 12h4"/><path d="m4.9 4.9 2.9 2.9"/>
-                            </svg>
-                            สร้างเลขอัตโนมัติ
-                        </span> #}
                     </div>
                     <div class="intake-code-wrap">
                         <input
@@ -105,7 +82,6 @@
                         <span class="pill workflow-clear intake-code-pill">Auto-generated</span>
                     </div>
 
-                    {# ซ่อนคำอธิบายโครงสร้างรหัสเรื่องไว้ก่อนตามข้อกำหนด #}
                 </div>
 
                 <div class="intake-field wide">
@@ -203,7 +179,6 @@
                         required
                         {{ not canEdit ? 'disabled' : '' }}
                     >
-                    {# <span class="field-help">วันลงรับสารบรรณประจำหน่วยงานผู้รับผิดชอบ (ใช้เป็นจุดเริ่มต้นนับกรอบเวลา SLA)</span> #}
                 </div>
 
                 <div class="intake-field">
@@ -216,7 +191,6 @@
                         required
                         {{ not canEdit ? 'disabled' : '' }}
                     >
-                    {# <span class="field-help">ระบุวันที่ปรากฏในระบบสารบรรณกลาง กทม. หรือวันที่ผู้บังคับบัญชารับทราบ</span> #}
                 </div>
             </div>
         </section>
@@ -453,6 +427,7 @@
             const hiddenUnit = document.getElementById('responsible-unit-hidden');
             const hiddenLevel2 = document.getElementById('unit-level2-hidden');
             const hiddenLevel3 = document.getElementById('unit-level3-hidden');
+            const hiddenLevel4 = document.getElementById('unit-level4-hidden');
             const primarySourceHidden = document.getElementById('primary-source-hidden');
             const primarySourceOtherHidden = document.getElementById('primary-source-other-hidden');
             const receivedDate = document.getElementById('received-date');
@@ -475,15 +450,19 @@
             function syncAgencyHidden() {
                 const agency = level1.value.trim();
                 const bureauVal = bureau.value.trim();
+                const divisionVal = division.value.trim();
+                const sectionVal = section.value.trim();
                 if (agency) {
                     hiddenUnit.value = bureauVal ? `${agency} / ${bureauVal}` : agency;
                 }
-                const subParts = [division.value.trim(), section.value.trim()].filter(Boolean);
-                if (subParts.length > 0) {
-                    hiddenLevel2.value = subParts.join(' · ');
+                if (hiddenLevel2 && bureauVal) {
+                    hiddenLevel2.value = bureauVal;
                 }
-                if (hiddenLevel3 && section.value.trim()) {
-                    hiddenLevel3.value = section.value.trim();
+                if (hiddenLevel3 && divisionVal) {
+                    hiddenLevel3.value = divisionVal;
+                }
+                if (hiddenLevel4 && sectionVal) {
+                    hiddenLevel4.value = sectionVal;
                 }
             }
 

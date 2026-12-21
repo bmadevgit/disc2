@@ -20,15 +20,22 @@ final readonly class UserProvider implements UserProviderInterface
     {
     }
 
+    public static function localActorId(array $row): string
+    {
+        $citizenId = trim((string)($row['citizen_id'] ?? ''));
+        return $citizenId !== '' ? $citizenId : (string)$row['id'];
+    }
+
     public function fromLocal(array $row): User
     {
-        $id = (string)$row['id'];
+        $id = self::localActorId($row);
         $units = $this->users->unitsFor($id);
         $u1 = $units['unit_level1'] ?? '';
         $u2 = $units['unit_level2'] ?? '';
         $u3 = $units['unit_level3'] ?? '';
+        $u4 = $units['unit_level4'] ?? '';
         return new User(
-            $this->scope($id, $row['role'] === 'admin', $u1, $u2, $u3),
+            $this->scope($id, $row['role'] === 'admin', $u1, $u2, $u3, $u4),
             $row['name'],
             $row['username'],
             true,
@@ -36,6 +43,7 @@ final readonly class UserProvider implements UserProviderInterface
             hash('sha256', $row['password_hash']),
             $u2,
             $u3,
+            $u4,
         );
     }
 
@@ -46,9 +54,10 @@ final readonly class UserProvider implements UserProviderInterface
         string $unit,
         string $unitLevel2 = '',
         string $unitLevel3 = '',
+        string $unitLevel4 = '',
     ): User {
         return new User(
-            $this->scope($id, false, $unit, $unitLevel2, $unitLevel3),
+            $this->scope($id, false, $unit, $unitLevel2, $unitLevel3, $unitLevel4),
             $name,
             $email,
             false,
@@ -56,11 +65,18 @@ final readonly class UserProvider implements UserProviderInterface
             '',
             $unitLevel2,
             $unitLevel3,
+            $unitLevel4,
         );
     }
 
-    private function scope(string $id, bool $admin, string $unit, string $unitLevel2 = '', string $unitLevel3 = ''): CaseScope
-    {
+    private function scope(
+        string $id,
+        bool $admin,
+        string $unit,
+        string $unitLevel2 = '',
+        string $unitLevel3 = '',
+        string $unitLevel4 = '',
+    ): CaseScope {
         return CaseScope::forActor(
             $id,
             $admin,
@@ -69,6 +85,7 @@ final readonly class UserProvider implements UserProviderInterface
             $unit,
             $unitLevel2,
             $unitLevel3,
+            $unitLevel4,
         );
     }
 
@@ -79,7 +96,7 @@ final readonly class UserProvider implements UserProviderInterface
         }
         if ($user->local) {
             $row = $this->users->byUsername($user->email, !$this->settings->isDemo());
-            if ($row === null || (string)$row['id'] !== $user->scope->actorId) {
+            if ($row === null || self::localActorId($row) !== $user->scope->actorId) {
                 throw new UserNotFoundException();
             }
             return $this->fromLocal($row);
@@ -95,6 +112,7 @@ final readonly class UserProvider implements UserProviderInterface
             $units['unit_level1'],
             $units['unit_level2'],
             $units['unit_level3'],
+            $units['unit_level4'],
         );
     }
 
@@ -116,6 +134,7 @@ final readonly class UserProvider implements UserProviderInterface
                     (string)$account['unit_level1'],
                     (string)($account['unit_level2'] ?? ''),
                     (string)($account['unit_level3'] ?? ''),
+                    (string)($account['unit_level4'] ?? ''),
                 );
             }
         }

@@ -46,6 +46,7 @@ try {
     $accounts = [];
     $user = $pdo->prepare('INSERT INTO users(username,name,password_hash,role) VALUES(?,?,?,?)');
     $assign = $pdo->prepare('INSERT INTO uat_access_assignments(bma_personal_id,display_name,access_role,unit_level1,unit_level2,unit_level3) VALUES(?,?,?,?,?,?)');
+    $assignRole = $pdo->prepare('INSERT OR IGNORE INTO uat_user_roles(bma_personal_id,access_role) VALUES(?,?)');
     $unit = 'สำนักงานตัวอย่าง';
     $division = 'ส่วนตัวอย่าง';
     $group = 'กลุ่มงานวินัยตัวอย่าง';
@@ -59,6 +60,7 @@ try {
         $user->execute([$username,$name,password_hash($password,PASSWORD_DEFAULT),$role]);
         $userId = $pdo->lastInsertId();
         $assign->execute([$userId,$name,$access,$access === 'admin' ? '' : $unit,$access === 'admin' ? '' : $division,$access === 'admin' ? '' : $group]);
+        $assignRole->execute([$userId,$access]);
         if ($access === 'case_owner') $ownerId = $userId;
     }
 

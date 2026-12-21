@@ -1,26 +1,12 @@
 {% extends 'layout.html.twig' %}
-{% block title %}3.2 สร้างสำนวนสอบสวน · สำนวนสอบสวน · BMA DCTS{% endblock %}
-{% block breadcrumb_parents %}<span class="breadcrumb-sep" aria-hidden="true">›</span><a href="{{ path('inquiry_index') }}">3. สำนวนสอบสวน</a>{% endblock %}
-{% block breadcrumb %}3.2 สร้างสำนวนสอบสวน{% endblock %}
+{% block title %}สร้างสำนวนสอบสวน · สำนวนสอบสวน · BMA DCTS{% endblock %}
+{% block breadcrumb_parents %}<span class="breadcrumb-sep" aria-hidden="true">›</span><a href="{{ path('inquiry_index') }}">สำนวนสอบสวน</a>{% endblock %}
+{% block breadcrumb %}สร้างสำนวนสอบสวน{% endblock %}
 {% block page_title %}สำนวนสอบสวน — สร้างสำนวนสอบสวน{% endblock %}
 {% block nav_active %}inquiry_create{% endblock %}
 {% block content %}
     {% set preselectedCase = app.request.query.get('from_case') %}
     {% set hasQualified = qualifiedDossiers|length > 0 %}
-
-    {# Strict Prerequisite Gate Banner #}
-    <section class="prerequisite-gate {{ hasQualified ? 'is-clear' : '' }}" role="status" style="margin-bottom: 18px">
-        <div>
-            <strong>เงื่อนไขบังคับ (Strict Prerequisite — Linear Pipeline):</strong>
-            ไม่อนุญาตให้สร้างสำนวนสอบสวนโดยตรงจาก <strong>เมนู 1 (ทะเบียนเรื่อง)</strong> ต้องสร้างจาก <strong>เมนู 2 (สำนวนสืบสวน)</strong> ที่มี
-            <code>ผลสืบสวน = มีมูล</code> หรือ <code>สถานะ = ไม่ต้องดำเนินการสืบสวน</code> เท่านั้น
-        </div>
-        {% if hasQualified %}
-            <span class="pill workflow-clear tabular">ผ่านเกณฑ์พร้อมสร้าง {{ qualifiedDossiers|length }} สำนวน</span>
-        {% else %}
-            <a class="btn small secondary" href="{{ path('investigation_index') }}">กลับไปเมนู 2: สำนวนสืบสวน</a>
-        {% endif %}
-    </section>
 
     <form id="inquiry-create-form" class="intake-form" novalidate>
         <input type="hidden" name="csrf" value="{{ csrf_token('disc2_form') }}">
@@ -35,10 +21,10 @@
             <div class="card-header">
                 <div>
                     <h2 class="section-title">
-                        <span class="intake-section-badge">ขั้นตอน 3.1</span>
-                        เลือกสำนวนสืบสวนต้นทางจากเมนู 2 (เฉพาะที่ผ่านเกณฑ์) <span class="required-mark">*</span>
+                        <span class="intake-section-badge">ส่วนที่ 1</span>
+                        เลือกสำนวนสืบสวน<span class="required-mark">*</span>
                     </h2>
-                    <p class="card-subtitle">ระบบกรองแสดงเฉพาะสำนวนจากเมนู 2 ที่มีผลสืบสวน “มีมูล” หรือ “ไม่ต้องดำเนินการสืบสวน” เท่านั้น</p>
+                    {# <p class="card-subtitle">ระบบกรองแสดงเฉพาะสำนวนจากเมนู 2 ที่มีผลสืบสวน “มีมูล” หรือ “ไม่ต้องดำเนินการสืบสวน” เท่านั้น</p> #}
                 </div>
             </div>
 
@@ -71,7 +57,7 @@
                 <div class="notice warn" style="margin-bottom:0">
                     <strong>ยังไม่มีสำนวนสืบสวนที่ผ่านเกณฑ์ (มีมูล / ไม่ต้องดำเนินการสืบสวน):</strong>
                     ไม่สามารถสร้างสำนวนสอบสวนได้ในขณะนี้ กรุณาบันทึกผลสืบสวนว่า “มีมูล” หรือสร้างสำนวนที่ไม่ต้องดำเนินการสืบสวนใน
-                    <a href="{{ path('investigation_create') }}"><strong>2.2 สร้างสำนวนสืบสวน</strong></a> ก่อน
+                    <a href="{{ path('investigation_create') }}"><strong>สร้างสำนวนสืบสวน</strong></a> ก่อน
                     {% if allInvestigations|length > 0 %}
                         <div class="muted" style="margin-top:6px;font-size:12px">พบสำนวนสืบสวนที่อยู่ระหว่างดำเนินการ {{ allInvestigations|length }} สำนวน (ยังไม่ระบุผลมีมูล)</div>
                     {% endif %}
@@ -86,10 +72,10 @@
             <div class="card-header">
                 <div>
                     <h2 class="section-title">
-                        <span class="intake-section-badge">ขั้นตอน 3.2</span>
+                        <span class="intake-section-badge">ส่วนที่ 2</span>
                         ชุดสอบสวนและข้อมูลคณะกรรมการสอบสวน
                     </h2>
-                    <p class="card-subtitle">สอบสวนไม่ร้ายแรงใช้กรอบเวลา 60 วัน · สอบสวนร้ายแรงชุดใหม่เริ่มถัดจากนัดแรกใช้กรอบเวลา 120 วัน (รองรับหลายชุดสอบสวน)</p>
+                    {# <p class="card-subtitle">สอบสวนไม่ร้ายแรงใช้กรอบเวลา 60 วัน · สอบสวนร้ายแรงชุดใหม่เริ่มถัดจากนัดแรกใช้กรอบเวลา 120 วัน (รองรับหลายชุดสอบสวน)</p> #}
                 </div>
                 <button type="button" class="btn small secondary" id="add-inquiry-team-btn">＋ เพิ่มชุดสอบสวน</button>
             </div>
@@ -120,14 +106,14 @@
                                 <input type="radio" name="inquiry_teams[0][inquiry_type]" value="discipline_nonserious" data-inq-type checked>
                                 <div>
                                     <span class="path-card-title">วินัยอย่างไม่ร้ายแรง (60 วัน)</span>
-                                    <span class="path-card-desc">เริ่มนับวันรับทราบหากตรงกับนัดแรก หากต่างกันเริ่มวันถัดจากวันรับทราบ (วันเริ่มนับเป็นวันที่ 1)</span>
+                                    {# <span class="path-card-desc">เริ่มนับวันรับทราบหากตรงกับนัดแรก หากต่างกันเริ่มวันถัดจากวันรับทราบ (วันเริ่มนับเป็นวันที่ 1)</span> #}
                                 </div>
                             </label>
                             <label class="path-card" data-inq-serious-card>
                                 <input type="radio" name="inquiry_teams[0][inquiry_type]" value="discipline_serious" data-inq-type>
                                 <div>
                                     <span class="path-card-title">วินัยอย่างร้ายแรง (120 วัน)</span>
-                                    <span class="path-card-desc">ชุดใหม่เริ่มนับถัดจากวันประชุมนัดแรกและใช้กรอบเวลา 120 วัน (วันเริ่มนับเป็นวันที่ 1)</span>
+                                    {# <span class="path-card-desc">ชุดใหม่เริ่มนับถัดจากวันประชุมนัดแรกและใช้กรอบเวลา 120 วัน (วันเริ่มนับเป็นวันที่ 1)</span> #}
                                 </div>
                             </label>
                         </div>
@@ -142,10 +128,6 @@
                                 <input type="date" name="inquiry_teams[0][committee_order_date]" data-inq-order-date required>
                             </div>
                             <div class="intake-field">
-                                <label>ประธานกรรมการสอบสวน <span class="required-mark">*</span></label>
-                                <input type="text" name="inquiry_teams[0][committee_chair]" data-inq-chair placeholder="ชื่อ-นามสกุลและตำแหน่งประธานกรรมการ" required>
-                            </div>
-                            <div class="intake-field">
                                 <label>วันรับทราบคำสั่ง</label>
                                 <input type="date" name="inquiry_teams[0][acknowledged_date]" data-inq-ack-date>
                             </div>
@@ -154,7 +136,7 @@
                                 <input type="date" name="inquiry_teams[0][first_meeting_date]" data-inq-first-meeting>
                             </div>
                             <div class="intake-field">
-                                <label>วันครบกำหนด SLA (คำนวณอัตโนมัติ)</label>
+                                <label>วันครบกำหนด (คำนวณอัตโนมัติ)</label>
                                 <input name="inquiry_teams[0][preview_due]" type="text" data-inq-due-preview readonly placeholder="จะคำนวณเมื่อเลือกวันที่">
                             </div>
                         </div>
@@ -188,14 +170,14 @@
                                 <input type="radio" name="inquiry_teams[__INDEX__][inquiry_type]" value="discipline_nonserious" data-inq-type checked>
                                 <div>
                                     <span class="path-card-title">วินัยอย่างไม่ร้ายแรง (60 วัน)</span>
-                                    <span class="path-card-desc">เริ่มนับวันรับทราบหากตรงกับนัดแรก หากต่างกันเริ่มวันถัดจากวันรับทราบ (วันเริ่มนับเป็นวันที่ 1)</span>
+                                    {# <span class="path-card-desc">เริ่มนับวันรับทราบหากตรงกับนัดแรก หากต่างกันเริ่มวันถัดจากวันรับทราบ (วันเริ่มนับเป็นวันที่ 1)</span> #}
                                 </div>
                             </label>
                             <label class="path-card" data-inq-serious-card>
                                 <input type="radio" name="inquiry_teams[__INDEX__][inquiry_type]" value="discipline_serious" data-inq-type>
                                 <div>
                                     <span class="path-card-title">วินัยอย่างร้ายแรง (120 วัน)</span>
-                                    <span class="path-card-desc">ชุดใหม่เริ่มนับถัดจากวันประชุมนัดแรกและใช้กรอบเวลา 120 วัน (วันเริ่มนับเป็นวันที่ 1)</span>
+                                    {# <span class="path-card-desc">ชุดใหม่เริ่มนับถัดจากวันประชุมนัดแรกและใช้กรอบเวลา 120 วัน (วันเริ่มนับเป็นวันที่ 1)</span> #}
                                 </div>
                             </label>
                         </div>
@@ -208,10 +190,6 @@
                             <div class="intake-field">
                                 <label>วันที่คำสั่งแต่งตั้ง <span class="required-mark">*</span></label>
                                 <input type="date" name="inquiry_teams[__INDEX__][committee_order_date]" data-inq-order-date required>
-                            </div>
-                            <div class="intake-field">
-                                <label>ประธานกรรมการสอบสวน <span class="required-mark">*</span></label>
-                                <input type="text" name="inquiry_teams[__INDEX__][committee_chair]" data-inq-chair placeholder="ชื่อ-นามสกุลและตำแหน่งประธานกรรมการ" required>
                             </div>
                             <div class="intake-field">
                                 <label>วันรับทราบคำสั่ง</label>
@@ -238,7 +216,7 @@
             <div class="card-header">
                 <div>
                     <h2 class="section-title">
-                        <span class="intake-section-badge">ขั้นตอน 3.3</span>
+                        <span class="intake-section-badge">ส่วนที่ 3</span>
                         หมุดหมายสำคัญ (สว.2, สว.3, สว.6) และคำสั่ง/หนังสือตามกรอบอำนาจ
                     </h2>
                     <p class="card-subtitle">บันทึกวันที่เอกสารสำคัญในกระบวนการสอบสวน และคำสั่งหรือหนังสือตามกรอบอำนาจอันเป็นการสิ้นสุดกระบวนการภายในหน่วยงาน</p>
@@ -419,13 +397,10 @@
                     const n = idx + 1;
                     const orderNo = card.querySelector('[data-inq-order-no]');
                     const orderDate = card.querySelector('[data-inq-order-date]');
-                    const chair = card.querySelector('[data-inq-chair]');
                     const defVal = card.querySelector('[data-inq-team-definition]')?.value.trim() || '';
                     orderNo.classList.toggle('is-invalid', !orderNo.value.trim());
-                    chair.classList.toggle('is-invalid', !chair.value.trim());
                     if (!orderNo.value.trim()) errors.push(`ชุดสอบสวนที่ ${n}: กรุณาระบุเลขที่คำสั่งแต่งตั้งคณะกรรมการสอบสวน`);
                     if (!orderDate.value.trim()) errors.push(`ชุดสอบสวนที่ ${n}: กรุณาระบุวันที่คำสั่งแต่งตั้ง`);
-                    if (!chair.value.trim()) errors.push(`ชุดสอบสวนที่ ${n}: กรุณาระบุประธานกรรมการสอบสวน`);
                     teamSummaries.push(defVal !== '' ? `ชุดสอบสวนที่ ${n} : ${defVal}` : `ชุดสอบสวนที่ ${n}`);
                 });
 

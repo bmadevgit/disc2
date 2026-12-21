@@ -39,7 +39,7 @@ final readonly class WriteForm
 
     public function caseFields(array $input, bool $creating): array
     {
-        $names = ['case_number','responsible_unit','unit_level2','unit_level3','received_date','preliminary_allegation','case_type','case_type_other','source_type','source_other'];
+        $names = ['case_number','responsible_unit','unit_level2','unit_level3','unit_level4','received_date','preliminary_allegation','case_type','case_type_other','source_type','source_other'];
         $fields = $this->bind($input, $names);
         if ($creating && $fields['case_number'] === '') {
             throw new WriteFailure('กรุณาระบุเลขที่สำนวน', 200);
@@ -125,7 +125,7 @@ final readonly class WriteForm
 
     public function assignment(array $input): array
     {
-        return $this->bind($input, ['personal_id','display_name','access_role','unit_level1','unit_level2','unit_level3'], [
+        return $this->bind($input, ['personal_id','display_name','access_role','unit_level1','unit_level2','unit_level3','unit_level4'], [
             'personal_id'=>[new Assert\NotBlank()],
             'access_role'=>[new Assert\Choice(AccessRole::assignableValues()), new Assert\NotBlank()],
         ]) + ['active'=>!empty($input['active'])];
