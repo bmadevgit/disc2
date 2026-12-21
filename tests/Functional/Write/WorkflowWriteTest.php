@@ -91,7 +91,7 @@ final class WorkflowWriteTest extends WriteTestCase
 
         $this->client = new KernelBrowser($owner->getKernel());
         $this->client->disableReboot();
-        $this->login('demo-admin');
+        $this->login('demo-owner');
         self::assertNotSame($owner->getCookieJar()->all()[0]->getValue(), $this->client->getCookieJar()->all()[0]->getValue());
         $this->post(['action'=>'save_page1','case_id'=>1,'case_number'=>'DEMO-001','subjects'=>[2=>['first'=>'Third']]], 302);
         $this->post(['action'=>'save_fact','case_id'=>1,'finding'=>[1=>'no_ground',2=>'no_ground',3=>'no_ground'],

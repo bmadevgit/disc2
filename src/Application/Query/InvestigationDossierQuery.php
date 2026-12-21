@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Application\Query;
 
 use App\Application\Command\SaveInvestigationDossier;
-use App\Domain\Access\CaseScope;
+use App\Domain\Access\{AccessRole, CaseScope};
 use App\Infrastructure\Persistence\Repository\{CaseRepository, InvestigationDossierRepository};
 use DateTimeImmutable;
 use DateTimeZone;
@@ -38,28 +38,34 @@ final readonly class InvestigationDossierQuery
     {
         $dossier = $this->dossiers->find($dossierId);
         if ($dossier === null) {
-            return ['status' => $scope->canAdminister() ? 404 : 403];
+            return ['status' => $scope->role === AccessRole::Executive ? 404 : 403];
         }
 
         $linkedIds = $this->dossiers->linkedCaseIds($dossierId);
-        $canRead = $scope->canAdminister();
-        $canWrite = $scope->canAdminister();
+        $isCreator = ($dossier['created_by_id'] ?? '') !== '' && (string)$dossier['created_by_id'] === $scope->actorId;
+        $canWrite = $isCreator;
 
-        if (!$scope->canAdminister()) {
-            if ($linkedIds === []) {
-                return ['status' => 403];
-            }
+        if ($scope->role === AccessRole::Executive || $isCreator) {
             $canRead = true;
-            $canWrite = $scope->canCreate();
+        } elseif ($linkedIds === []) {
+            $canRead = false;
+        } else {
+            $canRead = true;
             foreach ($linkedIds as $caseId) {
                 $access = $this->cases->access($caseId);
                 if ($access === null || !$scope->canRead($access)) {
                     $canRead = false;
-                    $canWrite = false;
                     break;
                 }
-                if (!$scope->canWrite($access)) {
+            }
+        }
+
+        if ($canWrite && $linkedIds !== []) {
+            foreach ($linkedIds as $caseId) {
+                $access = $this->cases->access($caseId);
+                if ($access === null || !$scope->canWrite($access)) {
                     $canWrite = false;
+                    break;
                 }
             }
         }
@@ -106,7 +112,8 @@ final readonly class InvestigationDossierQuery
         foreach ($this->dossiers->all() as $dossier) {
             $dossierId = (int)$dossier['id'];
             $linkedIds = $this->dossiers->linkedCaseIds($dossierId);
-            if (!$scope->canAdminister()) {
+            $isCreator = ($dossier['created_by_id'] ?? '') !== '' && (string)$dossier['created_by_id'] === $scope->actorId;
+            if ($scope->role !== AccessRole::Executive && !$isCreator) {
                 if ($linkedIds === []) {
                     continue;
                 }
@@ -132,6 +139,7 @@ final readonly class InvestigationDossierQuery
 
             $results[] = $dossier + [
                 'dossier_id' => $dossierId,
+                'can_edit' => $isCreator,
                 'linked_case_ids' => $linkedIds,
                 'linked_cases' => $linkedCases,
                 'suspects' => $suspects,

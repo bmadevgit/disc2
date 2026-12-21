@@ -14,6 +14,7 @@ use DateTimeImmutable;
 use DateTimeZone;
 use PDOException;
 use Symfony\Component\Clock\ClockInterface;
+use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 
 /**
  * Atomic create/update command for Investigation Dossiers (สร้าง/แก้ไขสำนวนสืบสวน).
@@ -58,6 +59,10 @@ final readonly class SaveInvestigationDossier
                     $beforeDossier = $this->dossiers->find($existingId);
                     if ($beforeDossier === null) {
                         throw new WriteFailure('ไม่พบสำนวนสืบสวนที่ต้องการแก้ไข', 404);
+                    }
+                    $createdBy = (string)($beforeDossier['created_by_id'] ?? '');
+                    if ($createdBy === '' || $createdBy !== $actor->scope->actorId) {
+                        throw new AccessDeniedException();
                     }
                     foreach ($this->dossiers->linkedCaseIds($existingId) as $priorCaseId) {
                         $this->access->editor($user, $priorCaseId);

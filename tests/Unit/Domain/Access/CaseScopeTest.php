@@ -17,82 +17,124 @@ final class CaseScopeTest extends TestCase
 {
     public static function actors(): iterable
     {
-        // Role, allowed detail/list cases, dashboard units, create, edit DEMO-001, administrator.
-        yield 'anonymous' => [null, null, false, false, '', 'anonymous', [], [], false, false, false];
-        yield 'admin session overrides assignment' => ['admin', 'group_head', true, false, '', 'admin', [1,2,3], ['A','B'], true, true, true];
-        yield 'configured super-admin' => ['chief', null, false, true, '', 'admin', [1,2,3], ['A','B'], true, true, true];
-        yield 'executive' => ['exec', 'executive', false, false, '', 'executive', [], ['A','B'], false, false, false];
-        yield 'unit head' => ['head', 'unit_head', false, false, '', 'unit_head', [], ['A'], false, false, false];
-        yield 'group head' => ['group', 'group_head', false, false, '', 'group_head', [1], [], false, false, false];
-        yield 'case owner' => ['owner', 'case_owner', false, false, '', 'case_owner', [1], [], true, true, false];
-        yield 'ended owner' => ['former', 'case_owner', false, false, '', 'case_owner', [], [], true, false, false];
-        yield 'unrelated owner' => ['peer', 'case_owner', false, false, '', 'case_owner', [3], [], true, false, false];
-        yield 'unassigned' => ['unused', null, false, false, '', 'none', [], [], false, false, false];
-        yield 'unassigned with session unit' => ['owner', null, false, false, 'B', 'case_owner', [1], [], true, true, false];
+        // actor, role, adminSession, superAdmin, sessionUnits[u1,u2,u3], effectiveRole, readableCaseIds, writableCaseIds, create, admin
+        yield 'anonymous' => [null, null, false, false, ['', '', ''], 'anonymous', [], [], false, false];
+        yield 'admin (own only)' => ['admin', 'admin', true, false, ['U1', 'U2', 'U3'], 'admin', [4, 5], [4, 5], true, true];
+        yield 'configured super-admin (own only)' => ['chief', null, false, true, ['U1', 'U2', 'U3'], 'admin', [4], [4], true, true];
+        yield 'executive (all records, edit own only)' => ['exec', 'executive', false, false, ['U1', 'U2', 'U3'], 'executive', [1, 2, 3, 4, 5], [4], true, false];
+        yield 'agency_head (own OR unit_level_1)' => ['agency', 'agency_head', false, false, ['A', 'X2', 'X3'], 'agency_head', [1, 2, 3, 4], [4], true, false];
+        yield 'division_head (own OR unit_level_2)' => ['div', 'division_head', false, false, ['X1', 'D1', 'X3'], 'division_head', [1, 2, 4], [4], true, false];
+        yield 'group_head (own OR unit_level_3)' => ['grp', 'group_head', false, false, ['X1', 'X2', 'G1'], 'group_head', [1, 4], [4], true, false];
+        yield 'case_owner (own only)' => ['owner', 'case_owner', false, false, ['A', 'D1', 'G1'], 'case_owner', [1, 4], [1, 4], true, false];
+        yield 'unassigned authenticated defaults to case_owner' => ['owner', null, false, false, ['', '', ''], 'case_owner', [1, 4], [1, 4], true, false];
     }
 
     #[DataProvider('actors')]
-    public function testRoleMatrix(?string $actor, ?string $role, bool $adminSession, bool $superAdmin,
-        string $sessionUnit, string $effectiveRole, array $readable, array $dashboardUnits,
-        bool $create, bool $edit, bool $admin): void
-    {
-        $assignment = $role ? new AccessAssignment($actor, AccessRole::from($role), 'A', 'G') : null;
-        $scope = CaseScope::forActor($actor, $adminSession, $superAdmin, $assignment, $sessionUnit);
+    public function testAdditiveRoleMatrix(
+        ?string $actor,
+        ?string $role,
+        bool $adminSession,
+        bool $superAdmin,
+        array $sessionUnits,
+        string $effectiveRole,
+        array $readable,
+        array $writable,
+        bool $create,
+        bool $admin,
+    ): void {
+        $assignment = $role ? new AccessAssignment($actor, AccessRole::from($role)) : null;
+        $scope = CaseScope::forActor(
+            $actor,
+            $adminSession,
+            $superAdmin,
+            $assignment,
+            $sessionUnits[0],
+            $sessionUnits[1],
+            $sessionUnits[2],
+        );
+
+        // 5 cases covering unit hierarchy + cross-unit own case
         $cases = [
-            new CaseAccess(1, 'A', 'G', [
-                ['bma_personal_id' => 'owner', 'ended_at' => null],
-                ['bma_personal_id' => 'former', 'ended_at' => '2024-01-01'],
-            ]),
-            new CaseAccess(2, 'A', 'H', []),
-            new CaseAccess(3, 'B', 'G', [['bma_personal_id' => 'peer', 'ended_at' => null]]),
+            new CaseAccess(1, 'A', 'D1', 'G1', 'owner'),
+            new CaseAccess(2, 'A', 'D1', 'G2', 'peer'),
+            new CaseAccess(3, 'A', 'D2', 'G3', 'peer'),
+            new CaseAccess(4, 'B', 'D9', 'G9', $actor ?? 'someone'),
+            new CaseAccess(5, 'C', 'D8', 'G8', 'admin'),
         ];
+
         self::assertSame($effectiveRole, $scope->role->value);
         self::assertSame($create, $scope->canCreate());
-        self::assertSame($edit, $scope->canWrite($cases[0]));
         self::assertSame($admin, $scope->canAdminister());
+
         foreach ($cases as $case) {
-            self::assertSame(in_array($case->id, $readable, true), $scope->canRead($case));
-            self::assertSame(in_array($case->unit, $dashboardUnits, true), $scope->canViewDashboardUnit($case->unit));
+            self::assertSame(in_array($case->id, $readable, true), $scope->canRead($case), "canRead {$effectiveRole}/case {$case->id}");
+            self::assertSame(in_array($case->id, $writable, true), $scope->canWrite($case), "canWrite {$effectiveRole}/case {$case->id}");
         }
 
-        $identity = new SubjectIdentity(1, 1, 2, 'REF-DEMO-1', '', 'บุคคลสมมติ', 'ก');
+        // Verify SubjectIdentityPolicy respects canRead before revealing label
+        $identity = new SubjectIdentity(5, 1, 2, 'REF-DEMO-5', '', 'บุคคลสมมติ', 'ก');
         $policy = new SubjectIdentityPolicy();
-        $read = in_array(1, $readable, true);
-        self::assertSame($admin ? 'บุคคลสมมติ ก' : ($read ? 'REF-DEMO-1' : null), $policy->label($scope, $cases[0], $identity));
-        self::assertSame($admin, $policy->matches($scope, $cases[0], $identity, 'บุคคลสมมติ ก'));
-        self::assertSame($read, $policy->matches($scope, $cases[0], $identity, 'ref-demo-1'));
-
-        $unnamed = new SubjectIdentity(1, 1, 2, '', '', '', '');
-        self::assertSame($read ? 'ผู้ถูกกล่าวหารายที่ 2' : null, $policy->label($scope, $cases[0], $unnamed));
-        $noSequence = new SubjectIdentity(1, 11, null, 'REF', '', '', '');
-        self::assertSame($read ? 'REF' : null, $policy->label($scope, $cases[0], $noSequence));
-        $noRef = new SubjectIdentity(1, 11, null, '', '', '', '');
-        self::assertSame($read ? 'ผู้ถูกกล่าวหารายที่ 11' : null, $policy->label($scope, $cases[0], $noRef));
-        self::assertNull($policy->label($scope, $cases[1], $identity));
-        self::assertFalse($policy->matches($scope, $cases[1], $identity, 'REF-DEMO-1'));
+        $readCase5 = in_array(5, $readable, true);
+        self::assertSame($admin && $readCase5 ? 'บุคคลสมมติ ก' : ($readCase5 ? 'REF-DEMO-5' : null), $policy->label($scope, $cases[4], $identity));
+        self::assertSame($admin && $readCase5, $policy->matches($scope, $cases[4], $identity, 'บุคคลสมมติ ก'));
+        self::assertSame($readCase5, $policy->matches($scope, $cases[4], $identity, 'ref-demo-5'));
     }
 
-    public function testInactiveAndMismatchedAssignmentsAreExcluded(): void
+    public function testInactiveAndMismatchedAssignmentsRevertToCaseOwnerBaseline(): void
     {
-        $inactive = new AccessAssignment('actor', AccessRole::Executive, '', '', active: false);
-        self::assertSame(AccessRole::None, CaseScope::forActor('actor', assignment: $inactive)->role);
-        self::assertSame(AccessRole::CaseOwner, CaseScope::forActor('actor', assignment: $inactive, sessionUnit: 'A')->role);
-        $other = new AccessAssignment('other', AccessRole::Executive, '', '');
-        self::assertSame(AccessRole::None, CaseScope::forActor('actor', assignment: $other)->role);
+        $inactive = new AccessAssignment('actor', AccessRole::Executive, active: false);
+        self::assertSame(AccessRole::CaseOwner, CaseScope::forActor('actor', assignment: $inactive)->role);
+        self::assertSame(AccessRole::CaseOwner, CaseScope::forActor('actor', adminSession: true, assignment: $inactive)->role);
+        $other = new AccessAssignment('other', AccessRole::Executive);
+        self::assertSame(AccessRole::CaseOwner, CaseScope::forActor('actor', assignment: $other)->role);
         self::assertSame(AccessRole::Anonymous, CaseScope::forActor(null, true, true, $other, 'A')->role);
     }
 
-    public function testOwnershipMustExplicitlyBeActive(): void
+    public function testEmptySessionUnitsNeverMatchEmptyCaseUnits(): void
     {
-        $scope = CaseScope::forActor('owner', sessionUnit: 'A');
-        $case = new CaseAccess(1, 'A', 'G', [['bma_personal_id' => 'owner']]);
-        self::assertFalse($scope->canRead($case));
-        self::assertFalse($scope->canWrite($case));
+        $emptyCase = new CaseAccess(1, '', '', '', 'other');
+        foreach ([AccessRole::GroupHead, AccessRole::DivisionHead, AccessRole::AgencyHead] as $role) {
+            $scope = CaseScope::forActor('viewer', assignment: new AccessAssignment('viewer', $role));
+            self::assertFalse($scope->canRead($emptyCase), $role->value);
+            self::assertFalse($scope->canWrite($emptyCase), $role->value);
+        }
     }
 
-    public function testAssignmentCannotConferAdministrativeIdentityAccess(): void
+    public function testAssignableRolesContainExactSixOptions(): void
+    {
+        self::assertSame([
+            'admin' => 'ผู้ดูแลระบบ',
+            'executive' => 'ผู้บริหารระดับสูง',
+            'agency_head' => 'หัวหน้าหน่วยงาน',
+            'division_head' => 'หัวหน้าส่วนราชการ',
+            'group_head' => 'หัวหน้าฝ่าย/กลุ่มงาน',
+            'case_owner' => 'นิติกรเจ้าของสำนวน / เจ้าของสำนวน',
+        ], AccessRole::assignableLabels());
+    }
+
+    public function testAssignmentRejectsAnonymousRole(): void
     {
         $this->expectException(\InvalidArgumentException::class);
-        new AccessAssignment('owner', AccessRole::Admin, '', '');
+        new AccessAssignment('owner', AccessRole::Anonymous);
+    }
+
+    public function testLegacySerializedSessionUserAndCaseScopeUnserializeCleanly(): void
+    {
+        $legacy = 'O:17:"App\\Security\\User":6:{'
+            .'s:5:"scope";O:27:"App\\Domain\\Access\\CaseScope":4:{'
+            .'s:4:"role";E:34:"App\\Domain\\Access\\AccessRole:Admin";'
+            .'s:7:"actorId";s:1:"1";s:4:"unit";s:1:"A";s:5:"group";s:1:"G";}'
+            .'s:4:"name";s:5:"Admin";s:5:"email";s:10:"demo-admin";'
+            .'s:5:"local";b:1;s:11:"sessionUnit";s:1:"A";s:17:"credentialVersion";s:4:"hash";}';
+
+        $user = unserialize($legacy);
+        self::assertInstanceOf(\App\Security\User::class, $user);
+        self::assertSame(AccessRole::Admin, $user->scope->role);
+        self::assertSame('1', $user->scope->actorId);
+        self::assertSame('A', $user->scope->unit);
+        self::assertSame('G', $user->scope->unitLevel2);
+        self::assertSame('', $user->scope->unitLevel3);
+        self::assertSame('', $user->sessionUnitLevel2);
+        self::assertSame('', $user->sessionUnitLevel3);
     }
 }

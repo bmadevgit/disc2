@@ -7,7 +7,14 @@
     <section class="card hero">
         <div>
             <h1 class="section-title">ภาพรวมระบบติดตามสำนวนวินัย</h1>
-            <div class="muted">ขอบเขตสถิติ: {{ ({executive:'ทุกหน่วยงาน',unit_head:'เฉพาะหน่วยงานของท่าน',admin:'ผู้ดูแลระบบ (ภาพรวมทั้งหมด)'}[role]) }}</div>
+            <div class="muted">ขอบเขตสถิติ: {{ ({
+                executive: 'ทุกหน่วยงาน',
+                agency_head: 'สำนวนของตนเองและหน่วยงานในสังกัด (UnitLevel1)',
+                division_head: 'สำนวนของตนเองและส่วนราชการในสังกัด (UnitLevel2)',
+                group_head: 'สำนวนของตนเองและฝ่าย/กลุ่มงานในสังกัด (UnitLevel3)',
+                admin: 'ผู้ดูแลระบบ (สำนวนของตนเอง)',
+                case_owner: 'สำนวนของตนเอง',
+            }[role] ?? role) }}</div>
         </div>
         <div class="hero-actions">
             {% if isAdmin %}

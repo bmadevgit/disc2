@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Controller;
 
 use App\Application\Query\CaseListQuery;
-use App\Domain\Access\AccessRole;
 use App\Infrastructure\Persistence\Repository\{AuditRepository, CaseRepository};
 use App\Security\CaseVoter;
 use App\Security\User;
@@ -20,12 +19,6 @@ final class CaseListController extends AbstractController
 {
     public function __invoke(Request $request, #[CurrentUser] User $user, CaseListQuery $query): Response
     {
-        if (in_array($user->scope->role, [AccessRole::Executive, AccessRole::UnitHead], true)) {
-            return $this->redirectToRoute('dashboard');
-        }
-        if ($user->scope->role === AccessRole::None) {
-            return $this->render('case/unassigned.html.twig');
-        }
         return $this->render('case/index.html.twig', $query->fetch($user->scope, $request->query->all()));
     }
 
@@ -58,6 +51,7 @@ final class CaseListController extends AbstractController
                 'agency_section' => '',
                 'responsible_unit' => '',
                 'unit_level2' => '',
+                'unit_level3' => '',
                 'received_date' => '',
                 'bma_received_date' => '',
                 'sources' => [[
@@ -120,6 +114,7 @@ final class CaseListController extends AbstractController
                 'agency_section' => (string)($snapshot['agency_section'] ?? ($level2Parts[1] ?? '')),
                 'responsible_unit' => $rawUnit,
                 'unit_level2' => $rawLevel2,
+                'unit_level3' => (string)($case['unit_level3'] ?? ''),
                 'received_date' => (string)($case['received_date'] ?? ''),
                 'bma_received_date' => (string)($snapshot['bma_received_date'] ?? ''),
                 'sources' => $sources,

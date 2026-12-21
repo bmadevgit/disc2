@@ -23,10 +23,12 @@ final class ReadPagesTest extends SyntheticDatabaseTestCase
         parent::setUp();
         $this->copiedFixture();
         $this->db = new PDO('sqlite:'.$this->path, options: [PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
-        $this->db->exec("UPDATE uat_case_meta SET unit_level1='A',unit_level2='G',responsible_unit='Office A',stage='discipline';
-            UPDATE uat_access_assignments SET unit_level1='A',unit_level2='G';
-            INSERT INTO cases(id,เลขที่สำนวน) VALUES(2,'SECOND'),(3,'OUTSIDE');
-            INSERT INTO uat_case_meta(case_id,unit_level1,unit_level2,responsible_unit,stage) VALUES(2,'A','H','Office B','closed'),(3,'B','G','Outside unit','closed');
+        $this->db->exec("UPDATE cases SET submitted_by_id='2' WHERE id=1;
+            UPDATE uat_case_meta SET unit_level1='A',unit_level2='D1',unit_level3='G1',responsible_unit='Office A',stage='discipline';
+            UPDATE uat_access_assignments SET unit_level1='A',unit_level2='D1',unit_level3='G1' WHERE bma_personal_id<>'1';
+            INSERT INTO cases(id,เลขที่สำนวน,submitted_by_id) VALUES(2,'SECOND','99'),(3,'OUTSIDE','99'),(4,'ADMIN-OWN','1');
+            INSERT INTO uat_case_meta(case_id,unit_level1,unit_level2,unit_level3,responsible_unit,stage) VALUES
+            (2,'A','D1','G2','Office B','closed'),(3,'B','D2','G3','Outside unit','closed'),(4,'C','D3','G4','Admin unit','closed');
             UPDATE uat_subjects SET title_th='HiddenTitle',first_name_th='HiddenName',last_name_th='HiddenSurname',national_id='0000000000000',position_name='HiddenPosition';
             UPDATE uat_subjects SET reference_code='' WHERE id=2;
             INSERT INTO uat_tracks(id,case_id,track_type,duration_days,first_meeting_date,start_date,due_date)
@@ -50,26 +52,28 @@ final class ReadPagesTest extends SyntheticDatabaseTestCase
 
     private function actor(string $role): void
     {
-        $name = $role === 'admin' ? 'demo-admin' : 'demo-owner';
+        $name = match ($role) {
+            'admin' => 'demo-admin',
+            'executive', 'agency_head', 'division_head', 'group_head', 'other' => 'demo-reader',
+            default => 'demo-owner',
+        };
         $services = $this->client->getKernel()->getContainer()->get('test.service_container');
         if (in_array($role, ['super','fallback'], true)) {
-            $this->db->exec('UPDATE uat_access_assignments SET active=0');
+            $this->db->exec("UPDATE uat_access_assignments SET active=0 WHERE bma_personal_id='2'");
             file_put_contents($this->directory.'/config.php', $role === 'super' ? "<?php return ['super_admin_ids'=>['2']];" : "<?php return [];");
             $services->set(AuthSettings::class, new AuthSettings('prod', $this->directory.'/config.php'));
             // Exercise the production BMA session refresh, including directory unit lookup.
-            $this->db->exec("INSERT INTO user_unit_assignments(bma_personal_id,bma_email,unit_level1) VALUES('2','super','A')");
-            $user = $services->get(UserProvider::class)->fromBma('2','Super','super','A');
+            $this->db->exec("INSERT INTO user_unit_assignments(bma_personal_id,bma_email,unit_level1,unit_level2,unit_level3) VALUES('2','super','A','D1','G1')");
+            $user = $services->get(UserProvider::class)->fromBma('2','Super','super','A','D1','G1');
         } else {
-            if ($role === 'none') {
-                $this->db->exec('UPDATE uat_access_assignments SET active=0');
+            if ($role === 'unassigned') {
+                $this->db->exec("UPDATE uat_access_assignments SET active=0 WHERE bma_personal_id='2'");
             } elseif ($role !== 'admin') {
-                $assignment = in_array($role, ['former','other'], true) ? 'case_owner' : $role;
-                $this->db->prepare('UPDATE uat_access_assignments SET access_role=? WHERE bma_personal_id=2')->execute([$assignment]);
-                if ($role === 'former' || $role === 'other') {
-                    $this->db->exec("UPDATE uat_case_owners SET ended_at='2024-01-01'");
-                }
+                $actorId = $name === 'demo-reader' ? '3' : '2';
+                $assignment = $role === 'other' ? 'case_owner' : $role;
+                $this->db->prepare('UPDATE uat_access_assignments SET access_role=?, active=1 WHERE bma_personal_id=?')->execute([$assignment, $actorId]);
                 if ($role === 'other') {
-                    $this->db->exec("INSERT INTO uat_case_owners(case_id,bma_personal_id,owner_name) VALUES(3,'2','Other')");
+                    $this->db->exec("UPDATE cases SET submitted_by_id='3' WHERE id=3");
                 }
             }
             $query = $this->db->prepare('SELECT * FROM users WHERE username=?');
@@ -97,7 +101,7 @@ final class ReadPagesTest extends SyntheticDatabaseTestCase
 
     public static function readers(): iterable
     {
-        foreach (['admin','super','executive','unit_head','group_head','case_owner','fallback','former','other','none'] as $role) {
+        foreach (['admin','super','executive','agency_head','division_head','group_head','case_owner','fallback','other','unassigned'] as $role) {
             yield $role => [$role];
         }
     }
@@ -107,30 +111,40 @@ final class ReadPagesTest extends SyntheticDatabaseTestCase
     {
         $this->actor($role);
         $admin = in_array($role, ['admin','super'], true);
-        $aggregate = in_array($role, ['executive','unit_head'], true);
-        $read = $admin || in_array($role, ['group_head','case_owner','fallback'], true);
-        $canCreate = $admin || in_array($role, ['case_owner','fallback','former','other'], true);
-        if ($aggregate) {
-            $this->redirect('/index.php', '/admin.php');
-        } else {
-            $index = $this->page('/');
-            self::assertCount((int)$read, $index->filter('td b')->reduce(fn ($c) => $c->text() === 'DEMO-001'));
-            self::assertCount((int)($admin || $role === 'other'), $index->filter('td b')->reduce(fn ($c) => $c->text() === 'OUTSIDE'));
-            self::assertCount((int)$admin, $index->filter('td b')->reduce(fn ($c) => $c->text() === 'SECOND'));
-            self::assertCount(0, $index->filter('#new-case-form'));
-            self::assertCount(1, $index->filter('.nav-shell .profile-menu summary'));
-            self::assertSame($role === 'admin' ? 'admin' : 'user', $index->filter('.profile-meta span')->text());
-            if ($role === 'none') self::assertStringContainsString('ยังไม่ได้กำหนดสิทธิ์', $index->text());
-        }
-        $create = $this->page('/cases/new', $canCreate ? 200 : 403);
-        if ($canCreate) {
-            self::assertCount(1, $create->filter('#new-case-form'));
-        }
-        if ($aggregate || $admin) {
+        $dashboardAllowed = $admin || in_array($role, ['executive','agency_head','division_head','group_head'], true);
+        // Case 1 (DEMO-001): created_by=2, u1=A, u2=D1, u3=G1
+        // Case 2 (SECOND):   created_by=99, u1=A, u2=D1, u3=G2
+        // Case 3 (OUTSIDE):  created_by=99 (or 3 for 'other'), u1=B, u2=D2, u3=G3
+        // Case 4 (ADMIN-OWN):created_by=1, u1=C, u2=D3, u3=G4
+        $readCase1 = in_array($role, ['super','executive','agency_head','division_head','group_head','case_owner','fallback','unassigned'], true);
+        $editCase1 = in_array($role, ['super','case_owner','fallback','unassigned'], true);
+        $readCase2 = in_array($role, ['executive','agency_head','division_head'], true);
+        $readCase3 = in_array($role, ['executive','other'], true);
+        $readCase4 = in_array($role, ['admin','executive'], true);
+
+        $index = $this->page('/');
+        self::assertCount((int)$readCase1, $index->filter('td b')->reduce(fn ($c) => $c->text() === 'DEMO-001'));
+        self::assertCount((int)$readCase2, $index->filter('td b')->reduce(fn ($c) => $c->text() === 'SECOND'));
+        self::assertCount((int)$readCase3, $index->filter('td b')->reduce(fn ($c) => $c->text() === 'OUTSIDE'));
+        self::assertCount((int)$readCase4, $index->filter('td b')->reduce(fn ($c) => $c->text() === 'ADMIN-OWN'));
+        self::assertCount(0, $index->filter('#new-case-form'));
+        self::assertCount(1, $index->filter('.nav-shell .profile-menu summary'));
+        self::assertSame($role === 'admin' ? 'admin' : 'user', $index->filter('.profile-meta span')->text());
+
+        // Additive model: ALL authenticated users can access Create Case (/cases/new)
+        $create = $this->page('/cases/new', 200);
+        self::assertCount(1, $create->filter('#new-case-form'));
+
+        if ($dashboardAllowed) {
             $dashboard = $this->page('/admin.php');
-            self::assertSame($role === 'unit_head' ? ['2','1','1','2'] : ['3','1','2','2'], $dashboard->filter('.metric b')->each(fn ($c) => $c->text()));
+            $expectedCounts = match ($role) {
+                'executive' => ['4','1','3','2'],
+                'agency_head', 'division_head' => ['2','1','1','2'],
+                'group_head', 'super' => ['1','1','0','2'],
+                'admin' => ['1','0','1','0'],
+            };
+            self::assertSame($expectedCounts, $dashboard->filter('.metric b')->each(fn ($c) => $c->text()));
             self::assertCount((int)$admin, $dashboard->filter('#ai-dashboard-button'));
-            self::assertSame($admin, str_contains($dashboard->text(),'2024-06-30'));
         } else {
             $this->redirect('/admin.php', '/index.php');
         }
@@ -140,29 +154,33 @@ final class ReadPagesTest extends SyntheticDatabaseTestCase
         } else {
             $this->page('/users.php', 403);
         }
-        $this->page('/case.php?id=2', $admin ? 200 : 403);
-        $this->page('/case.php?id=3', $admin || $role === 'other' ? 200 : 403);
+        $this->page('/case.php?id=2', $readCase2 ? 200 : 403);
+        $this->page('/case.php?id=3', $readCase3 ? 200 : 403);
+        $this->page('/case.php?id=4', $readCase4 ? 200 : 403);
         $urls = ['/subject.php?case_id=1','/subject.php?case_id=1&subject_id=1','/track.php?case_id=1&type=discipline_serious','/discipline_results.php?case_id=1&type=discipline_serious'];
         foreach ([1,2,3,4] as $tab) $urls[] = '/case.php?id=1&page='.$tab;
         foreach ($urls as $url) {
-            $page = $this->page($url, $read ? 200 : 403);
+            $page = $this->page($url, $readCase1 ? 200 : 403);
             if (!$admin) {
                 foreach (['HiddenTitle','HiddenName','HiddenSurname','0000000000000','HiddenPosition'] as $secret) {
                     self::assertStringNotContainsString($secret, $this->client->getResponse()->getContent(), $url);
                 }
             }
-            if ($read && str_starts_with($url, '/subject.php')) {
+            if ($readCase1 && str_starts_with($url, '/subject.php')) {
                 self::assertStringContainsString($admin ? 'HiddenName' : 'REF-DEMO-1', $page->text());
                 if (!$admin) self::assertStringContainsString('ผู้ถูกกล่าวหารายที่ 2', $page->text());
             }
-            if ($url === '/case.php?id=1&page=1' && ($admin || in_array($role, ['case_owner', 'fallback'], true))) {
+            if ($url === '/case.php?id=1&page=1' && $editCase1) {
                 foreach (['title', 'first', 'last', 'position', 'national_id'] as $field) {
                     $input = $page->filter('#subjects input[name="subjects[0]['.$field.']"]');
                     self::assertSame(!$admin, $input->getNode(0)->hasAttribute('disabled'), $field);
                     self::assertSame($admin, $input->attr('value') !== '', $field);
                 }
             }
-            if ($role === 'group_head' && $read) self::assertCount(0, $page->filter('form[method=post]'));
+            // Non-creators viewing case 1 must have Edit/Save forms hidden
+            if ($readCase1 && !$editCase1) {
+                self::assertCount(0, $page->filter('form[method=post]'), "Read-only role {$role} must not see POST forms on {$url}");
+            }
         }
     }
 
@@ -254,6 +272,7 @@ final class ReadPagesTest extends SyntheticDatabaseTestCase
 
     public function testDeadlineWindowUsesLatestExtensionAndBangkokCalendarDays(): void
     {
+        $this->db->exec("UPDATE cases SET submitted_by_id='1' WHERE id=1");
         $this->actor('admin');
         $today = new \DateTimeImmutable('today', new \DateTimeZone('Asia/Bangkok'));
         $update = $this->db->prepare('UPDATE uat_extensions SET new_due_date=? WHERE track_id=2');
@@ -267,12 +286,13 @@ final class ReadPagesTest extends SyntheticDatabaseTestCase
 
     public function testMalformedBaseAndLatestExtensionAreIsolatedOnDashboard(): void
     {
+        $this->db->exec("UPDATE cases SET submitted_by_id='1' WHERE id IN (1,2,3)");
         $this->actor('admin');
         $this->db->exec("UPDATE uat_tracks SET due_date='missing-date' WHERE id=1;
             INSERT INTO uat_extensions(track_id,sequence_no,new_due_date) VALUES(2,2,'2024-02-31');
             INSERT INTO uat_tracks(case_id,track_type,due_date) VALUES(2,'fact','2024-02-29')");
         $page = $this->page('/admin.php');
-        self::assertSame(['3','1','2','2'], $page->filter('.metric b')->each(fn ($cell) => $cell->text()));
+        self::assertSame(['4','1','3','2'], $page->filter('.metric b')->each(fn ($cell) => $cell->text()));
         self::assertSame(['2024-02-29'], $page->filter('tbody tr td:nth-child(3)')->each(fn ($cell) => $cell->text()));
     }
 
@@ -294,6 +314,7 @@ final class ReadPagesTest extends SyntheticDatabaseTestCase
 
     public function testInvalidCaseIdentifiersAndLegacyTabDefaults(): void
     {
+        $this->db->exec("UPDATE cases SET submitted_by_id='1' WHERE id IN (1,3)");
         $this->actor('admin');
         foreach (['case.php?id=oops','subject.php?case_id=oops','track.php?case_id=oops&type=discipline_serious',
             'discipline_results.php?case_id=oops&type=discipline_serious'] as $path) {
@@ -308,6 +329,7 @@ final class ReadPagesTest extends SyntheticDatabaseTestCase
 
     public function testAnonymousMountedAliasesAndErrors(): void
     {
+        $this->db->exec("UPDATE cases SET submitted_by_id='1' WHERE id=1");
         $this->client->setServerParameter('SCRIPT_FILENAME', 'C:/inetpub/wwwroot/exam/disc2/public/index.php');
         $this->client->setServerParameter('SCRIPT_NAME', '/exam/disc2/index.php');
         $mount = '/exam/disc2';
@@ -321,11 +343,20 @@ final class ReadPagesTest extends SyntheticDatabaseTestCase
         foreach (['edit.php','view_case.php'] as $path) $this->redirect($mount.'/'.$path.'?id=7', $mount.'/case.php?id=7');
         $this->redirect($mount.'/profile.php', $mount.'/index.php');
         $this->redirect($mount.'/users.php', $mount.'/roles.php');
-        foreach (['case.php'=>403,'case.php?id=999'=>404,'subject.php?case_id=1&subject_id=999'=>404,'track.php?case_id=1&type=fact'=>403,
+        foreach (['case.php'=>403,'case.php?id=999'=>403,'subject.php?case_id=1&subject_id=999'=>404,'track.php?case_id=1&type=fact'=>403,
             'discipline_results.php?case_id=1&type=discipline_serious&track_id=1'=>404] as $path=>$code) $this->page($mount.'/'.$path,$code);
         $index = $this->page($mount.'/index.php?q=HiddenName');
         self::assertCount(1, $index->filter('td b'));
         self::assertSame($mount.'/assets/uat.css?v=profile-menu', $index->filter('link[rel=stylesheet]')->first()->attr('href'));
         self::assertSame($mount.'/index.php', $index->filter('a.brand')->attr('href'));
+    }
+
+    public function testAppealsScreenAndMenuAreDisabled(): void
+    {
+        $this->actor('case_owner');
+        $appeals = $this->page('/appeals');
+        self::assertStringContainsString('ปิดการใช้งานชั่วคราว', $appeals->text());
+        self::assertCount(0, $appeals->filter('#appeal-record-form'));
+        self::assertCount(0, $appeals->filter('a.sidebar-sublink[href="/appeals"]'));
     }
 }

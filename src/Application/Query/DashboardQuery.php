@@ -24,7 +24,7 @@ final readonly class DashboardQuery
         if ($scope->canAdminister()) {
             $zone = new DateTimeZone('Asia/Bangkok');
             $today = CalendarDate::parse((new DateTimeImmutable('today', $zone))->format('Y-m-d'));
-            foreach ($this->tracks->deadlines() as $track) {
+            foreach ($this->tracks->deadlines($scope) as $track) {
                 try {
                     $due = CalendarDate::parse($track['effective_due']);
                 } catch (InvalidArgumentException) {

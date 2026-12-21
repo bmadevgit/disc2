@@ -144,8 +144,8 @@
                                 </td>
                                 <td class="right">
                                     <div class="actions" style="justify-content:flex-end;margin-top:0">
-                                        <a class="btn small secondary" href="{{ path('investigation_edit', {id: item.dossier_id}) }}">ดู / แก้ไขสำนวน</a>
-                                        {% if item.action_type == 'skip' and item.primary_case_id and is_granted('CASE_CREATE') %}
+                                        <a class="btn small secondary" href="{{ path('investigation_edit', {id: item.dossier_id}) }}">{{ item.can_edit ? 'ดู / แก้ไขสำนวน' : 'ดูรายละเอียด' }}</a>
+                                        {% if item.action_type == 'skip' and item.primary_case_id and item.can_edit %}
                                             <a class="btn small green" href="{{ path('inquiry_create') }}?from_case={{ item.primary_case_id }}">ส่งต่อเมนู 3</a>
                                         {% endif %}
                                     </div>
@@ -225,7 +225,7 @@
                             <td class="right">
                                 <div class="actions" style="justify-content:flex-end;margin-top:0">
                                     <a class="btn small secondary" href="{{ path('case_detail', {id: d.case_id, page: 2}) }}">เปิดหน้าสืบสวน</a>
-                                    {% if d.qualified_for_inquiry and is_granted('CASE_CREATE') %}
+                                    {% if d.qualified_for_inquiry and d.can_edit %}
                                         <a class="btn small green" href="{{ path('inquiry_create') }}?from_case={{ d.case_id }}">ส่งต่อเมนู 3</a>
                                     {% endif %}
                                 </div>

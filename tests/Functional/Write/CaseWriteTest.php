@@ -21,14 +21,18 @@ final class CaseWriteTest extends WriteTestCase
         self::assertSame('/case.php?id=2&page=1&saved=1', $this->post($update, 302)->headers->get('Location'));
         self::assertSame(['B','S','O','อื่นๆ','custom'], array_values($this->rows('SELECT เลขที่สำนวน,source_type,source_other,case_type,case_type_other FROM cases JOIN uat_case_meta ON case_id=id WHERE id=2')[0]));
         self::assertSame([[2,'2',$owner,'create_case'],[2,'2',$owner,'save_case_info']], array_map('array_values', $this->rows('SELECT case_id,actor_id,actor_name,action FROM uat_audit_log ORDER BY id')));
-        $this->db->exec("UPDATE uat_case_owners SET ended_at='2024-02-29' WHERE case_id=2");
+        // Another user (including admin and group_head) gets 403 when attempting to update a case they did not create.
         $state = $this->state();
-        $this->post($update + ['received_date'=>'bad'], 403);
+        foreach (['demo-admin', 'demo-reader'] as $otherActor) {
+            $this->login($otherActor);
+            $this->post($update + ['received_date'=>'bad'], 403);
+        }
         self::assertSame($state, $this->state());
     }
 
     public function testValidationSecurityAndAuditRollback(): void
     {
+        $this->db->exec("UPDATE cases SET submitted_by_id='1' WHERE id=1");
         $this->login('demo-admin');
         $state = $this->state();
         $create = ['action'=>'create_case','case_number'=>'N','responsible_unit'=>'admin unit'];
@@ -38,16 +42,19 @@ final class CaseWriteTest extends WriteTestCase
         self::assertSame('ประเภทสำนวนไม่ถูกต้อง', $this->post($update + ['case_type'=>'unknown'], 422)->getContent());
         $this->post($create + ['csrf'=>'bad'], 419);
         $this->post(['action'=>'unknown','case_id'=>1], 400);
-        $this->post(['case_id'=>500] + $update, 404);
+        $this->post(['case_id'=>500] + $update, 403);
         $this->post(['action'=>'save_page1'], 404);
         $this->failAudit();
         $this->post($create, 500);
         $this->post($update, 500);
         self::assertSame($state, $this->state());
+        // GroupHead (demo-reader) CAN create their own case under the additive model, but gets 403 updating case 1 created by demo-admin.
         $this->login('demo-reader');
-        $this->post(['case_number'=>''] + $create, 403);
         $this->post($update + ['received_date'=>'bad'], 403);
         self::assertSame($state, $this->state());
+        $this->db->exec('DROP TRIGGER fail_audit');
+        self::assertSame('/case.php?id=2&page=1&saved=1', $this->post($create, 302)->headers->get('Location'));
+        self::assertSame('3', $this->rows('SELECT submitted_by_id FROM cases WHERE id=2')[0]['submitted_by_id']);
     }
 
     public function testAuthenticationPrecedesProtectedWriteCsrfAndGetMethodCheck(): void
@@ -83,6 +90,7 @@ final class CaseWriteTest extends WriteTestCase
 
     public function testStoredLegacyTypeAndAdminUnit(): void
     {
+        $this->db->exec("UPDATE cases SET submitted_by_id='1' WHERE id=1");
         $this->login('demo-admin');
         $this->db->exec("UPDATE uat_case_meta SET case_type='legacy'");
         $this->post(['action'=>'save_page1','case_id'=>1,'case_type'=>'legacy','case_type_other'=>'ignore','responsible_unit'=>'admin unit'], 302);

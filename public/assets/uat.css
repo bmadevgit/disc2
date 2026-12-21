@@ -3475,3 +3475,229 @@ textarea.is-attention {
     background: #f0fdfa;
     color: #0f766e;
 }
+
+/* ===========================
+   Role Management Table
+   =========================== */
+
+.btn.danger-outline {
+    background: #ffffff;
+    color: #b91c1c;
+    border-color: #fecaca;
+}
+
+.btn.danger-outline:hover {
+    background: #fee2e2;
+    border-color: #f87171;
+    color: #991b1b;
+}
+
+.roles-filter-wrap {
+    margin-bottom: 14px;
+}
+
+.roles-filter-bar {
+    grid-template-columns: minmax(220px, 2fr) repeat(2, minmax(150px, 1fr)) auto;
+    align-items: end;
+}
+
+.roles-filter-actions {
+    margin-top: 0;
+}
+
+.role-code-hint {
+    font-size: 11.5px;
+    margin-top: 2px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.role-last-modified {
+    white-space: nowrap;
+}
+
+.role-audit-actor {
+    font-size: 12px;
+    margin-top: 2px;
+}
+
+.role-audit-changes {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.role-audit-change-line {
+    font-size: 13px;
+    color: var(--bma-on-surface);
+}
+
+.role-row-actions {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
+    flex-wrap: nowrap;
+}
+
+.inline-action-form {
+    display: inline-flex;
+    margin: 0;
+}
+
+.role-edit-hidden-form {
+    display: none;
+}
+
+.role-edit-row,
+tbody tr.role-edit-row:hover {
+    background: #f0fdf7;
+}
+
+.role-edit-row td {
+    vertical-align: top;
+    padding-top: 10px;
+    padding-bottom: 10px;
+}
+
+.table-inline-input {
+    width: 100%;
+    min-width: 120px;
+    min-height: 34px;
+    padding: 6px 10px;
+    font-size: 13px;
+}
+
+.role-inline-active {
+    margin: 6px 0 0;
+    white-space: nowrap;
+}
+
+.icon-action-btn {
+    cursor: pointer;
+    padding: 0;
+}
+
+.icon-action-btn.tone-warn {
+    color: #92400e;
+    border-color: #fde68a;
+}
+
+.icon-action-btn.tone-warn:hover,
+.icon-action-btn.tone-warn:focus-visible {
+    background: #fef3c7;
+    border-color: #f59e0b;
+    color: #78350f;
+    box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.18);
+}
+
+.icon-action-btn.tone-success {
+    color: var(--bma-primary-container);
+    border-color: var(--bma-clear-border);
+    background: #f0fdf4;
+}
+
+.icon-action-btn.tone-success:hover,
+.icon-action-btn.tone-success:focus-visible {
+    background: #d1fae5;
+    border-color: var(--bma-primary-container);
+    color: var(--bma-primary);
+}
+
+.icon-action-btn.tone-danger {
+    color: #b91c1c;
+    border-color: #fecaca;
+}
+
+.icon-action-btn.tone-danger:hover,
+.icon-action-btn.tone-danger:focus-visible {
+    background: #fee2e2;
+    border-color: #ef4444;
+    color: #991b1b;
+    box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.16);
+}
+
+.icon-action-btn.tone-save {
+    background: var(--bma-primary-container);
+    border-color: var(--bma-primary-container);
+    color: #ffffff;
+}
+
+.icon-action-btn.tone-save:hover,
+.icon-action-btn.tone-save:focus-visible {
+    background: var(--bma-forest);
+    border-color: var(--bma-forest);
+    color: #ffffff;
+}
+
+.icon-action-btn.tone-neutral {
+    color: #475569;
+    border-color: var(--bma-outline);
+}
+
+.icon-action-btn.tone-neutral:hover,
+.icon-action-btn.tone-neutral:focus-visible {
+    background: var(--bma-surface-muted);
+    border-color: #94a3b8;
+    color: var(--bma-on-surface);
+    box-shadow: 0 0 0 3px rgba(100, 116, 139, 0.16);
+}
+
+.modal-dialog-compact {
+    max-width: 600px;
+}
+
+.sidebar-sublink.is-disabled {
+    opacity: 0.56;
+    cursor: not-allowed;
+    justify-content: flex-start;
+}
+
+.sidebar-sublink.is-disabled:hover {
+    background: transparent;
+    color: rgba(255, 255, 255, 0.8);
+}
+
+.sidebar-disabled-tag {
+    margin-left: auto;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.16);
+    color: rgba(255, 255, 255, 0.9);
+    font-size: 10px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.feature-disabled-card {
+    text-align: center;
+    padding: 36px 24px;
+}
+
+.feature-disabled-icon {
+    width: 52px;
+    height: 52px;
+    margin: 0 auto 14px;
+    border-radius: 999px;
+    background: var(--bma-warn-bg);
+    color: var(--bma-warn);
+    border: 1px solid var(--bma-warn-border);
+    display: grid;
+    place-items: center;
+}
+
+.feature-disabled-card h2 {
+    margin: 0 0 8px;
+    font-size: 17px;
+}
+
+.feature-disabled-card p {
+    margin: 0 auto 18px;
+    max-width: 520px;
+    color: var(--bma-muted);
+}
+
+@media (max-width: 900px) {
+    .roles-filter-bar {
+        grid-template-columns: 1fr;
+    }
+}

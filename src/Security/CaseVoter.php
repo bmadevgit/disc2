@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Security;
 
+use App\Domain\Access\AccessRole;
 use App\Domain\Access\CaseScope;
 use App\Infrastructure\Persistence\Repository\CaseRepository;
 use Symfony\Component\Security\Core\Authentication\Token\TokenInterface;
@@ -39,7 +40,7 @@ final class CaseVoter extends Voter
         return match ($attribute) {
             self::ADMIN => $scope->canAdminister(),
             self::CREATE => $scope->canCreate(),
-            self::DASHBOARD => $scope->canViewDashboardUnit($scope->unit),
+            self::DASHBOARD => $scope->canViewDashboard(),
             self::DASHBOARD_UNIT => is_string($subject) && $scope->canViewDashboardUnit($subject),
             self::READ, self::WRITE => $this->caseDecision($scope, $subject, $attribute),
         };
@@ -61,11 +62,11 @@ final class CaseVoter extends Voter
         if ($id === null) {
             return false;
         }
-        if ($scope->canAdminister()) {
-            // Authorized callers can distinguish a missing record (404).
-            return true;
-        }
         $case = $this->cases->access($id);
-        return $case !== null && ($attribute === self::READ ? $scope->canRead($case) : $scope->canWrite($case));
+        if ($case === null) {
+            // Executive has unfiltered read visibility and can distinguish a missing record (404).
+            return $attribute === self::READ && $scope->role === AccessRole::Executive;
+        }
+        return $attribute === self::READ ? $scope->canRead($case) : $scope->canWrite($case);
     }
 }

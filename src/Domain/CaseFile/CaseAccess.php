@@ -6,23 +6,17 @@ namespace App\Domain\CaseFile;
 
 final readonly class CaseAccess
 {
-    /** @param list<array{bma_personal_id: string, ended_at: ?string}> $ownerships Ownerships of this case. */
     public function __construct(
         public int $id,
-        public ?string $unit,
-        public ?string $group,
-        private array $ownerships,
+        public ?string $unitLevel1,
+        public ?string $unitLevel2,
+        public ?string $unitLevel3,
+        public string $createdBy = '',
     ) {
     }
 
-    public function isOwnedBy(string $actorId): bool
+    public function isCreatedBy(string $actorId): bool
     {
-        foreach ($this->ownerships as $ownership) {
-            if (($ownership['bma_personal_id'] ?? null) === $actorId
-                && array_key_exists('ended_at', $ownership) && $ownership['ended_at'] === null) {
-                return true;
-            }
-        }
-        return false;
+        return $actorId !== '' && $this->createdBy !== '' && $this->createdBy === $actorId;
     }
 }

@@ -100,7 +100,7 @@
                             <td>{{ case.agency ?: 'ยังไม่ระบุ' }}</td>
                             <td class="muted tabular">{{ case.received_date ?: 'ยังไม่ระบุ' }}</td>
                             <td class="right">
-                                <a class="icon-action-btn" href="{{ path('case_intake_view', {id: case.id}) }}" title="ดู / แก้ไขข้อมูลเรื่อง" aria-label="ดูหรือแก้ไขเรื่อง {{ case['เลขที่สำนวน'] ?: '#' ~ case.id }}">
+                                <a class="icon-action-btn" href="{{ path('case_intake_view', {id: case.id}) }}" title="{{ case.can_edit ? 'ดู / แก้ไขข้อมูลเรื่อง' : 'ดูข้อมูลเรื่อง' }}" aria-label="{{ (case.can_edit ? 'ดูหรือแก้ไขเรื่อง ' : 'ดูข้อมูลเรื่อง ') ~ (case['เลขที่สำนวน'] ?: '#' ~ case.id) }}">
                                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                         <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/>
                                         <circle cx="12" cy="12" r="3"/>

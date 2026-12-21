@@ -23,17 +23,53 @@ final readonly class UserProvider implements UserProviderInterface
     public function fromLocal(array $row): User
     {
         $id = (string)$row['id'];
-        return new User($this->scope($id, $row['role'] === 'admin', ''), $row['name'], $row['username'], true, '', hash('sha256', $row['password_hash']));
+        $units = $this->users->unitsFor($id);
+        $u1 = $units['unit_level1'] ?? '';
+        $u2 = $units['unit_level2'] ?? '';
+        $u3 = $units['unit_level3'] ?? '';
+        return new User(
+            $this->scope($id, $row['role'] === 'admin', $u1, $u2, $u3),
+            $row['name'],
+            $row['username'],
+            true,
+            $u1,
+            hash('sha256', $row['password_hash']),
+            $u2,
+            $u3,
+        );
     }
 
-    public function fromBma(string $id, string $name, string $email, string $unit): User
-    {
-        return new User($this->scope($id, false, $unit), $name, $email, false, $unit);
+    public function fromBma(
+        string $id,
+        string $name,
+        string $email,
+        string $unit,
+        string $unitLevel2 = '',
+        string $unitLevel3 = '',
+    ): User {
+        return new User(
+            $this->scope($id, false, $unit, $unitLevel2, $unitLevel3),
+            $name,
+            $email,
+            false,
+            $unit,
+            '',
+            $unitLevel2,
+            $unitLevel3,
+        );
     }
 
-    private function scope(string $id, bool $admin, string $unit): CaseScope
+    private function scope(string $id, bool $admin, string $unit, string $unitLevel2 = '', string $unitLevel3 = ''): CaseScope
     {
-        return CaseScope::forActor($id, $admin, $this->settings->isSuperAdmin($id), $this->assignments->activeFor($id), $unit);
+        return CaseScope::forActor(
+            $id,
+            $admin,
+            $this->settings->isSuperAdmin($id),
+            $this->assignments->findAsDomain($id),
+            $unit,
+            $unitLevel2,
+            $unitLevel3,
+        );
     }
 
     public function refreshUser(UserInterface $user): User
@@ -48,11 +84,18 @@ final readonly class UserProvider implements UserProviderInterface
             }
             return $this->fromLocal($row);
         }
-        $unit = $this->users->unitFor($user->scope->actorId);
-        if ($unit === null || $unit === '' || $this->settings->isDemo()) {
+        $units = $this->users->unitsFor($user->scope->actorId);
+        if ($units === null || $units['unit_level1'] === '' || $this->settings->isDemo()) {
             throw new UserNotFoundException();
         }
-        return $this->fromBma($user->scope->actorId, $user->name, $user->email, $unit);
+        return $this->fromBma(
+            $user->scope->actorId,
+            $user->name,
+            $user->email,
+            $units['unit_level1'],
+            $units['unit_level2'],
+            $units['unit_level3'],
+        );
     }
 
     public function loadUserByIdentifier(string $identifier): User
@@ -66,7 +109,14 @@ final readonly class UserProvider implements UserProviderInterface
             $id = substr($identifier, 4);
             $account = $this->users->bmaAccount($id);
             if ($account !== null) {
-                return $this->fromBma($id, $account['name'] ?: $account['bma_email'], $account['bma_email'], $account['unit_level1']);
+                return $this->fromBma(
+                    $id,
+                    $account['name'] ?: $account['bma_email'],
+                    $account['bma_email'],
+                    (string)$account['unit_level1'],
+                    (string)($account['unit_level2'] ?? ''),
+                    (string)($account['unit_level3'] ?? ''),
+                );
             }
         }
         throw new UserNotFoundException();

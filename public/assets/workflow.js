@@ -1772,3 +1772,225 @@ document.querySelectorAll('form[data-deadline]').forEach(form => {
     syncSuspectRegistryState();
     syncSection2();
 })();
+
+(() => {
+    const table = document.getElementById('roles-table');
+    if (!table) return;
+
+    const searchInput = document.getElementById('roles-filter-q');
+    const roleSelect = document.getElementById('roles-filter-role');
+    const statusSelect = document.getElementById('roles-filter-status');
+    const clearBtn = document.getElementById('roles-filter-clear');
+    const countPill = document.getElementById('roles-visible-count');
+    const emptyRow = document.getElementById('roles-filter-empty');
+    const viewerModal = document.getElementById('role-viewer-modal');
+    const viewerEditBtn = document.getElementById('rv-edit-btn');
+
+    const roleDetailsByKey = {};
+    try {
+        const rawList = JSON.parse(viewerModal?.dataset.roleDetails || '[]') || [];
+        const entries = Array.isArray(rawList) ? rawList : Object.values(rawList);
+        for (const item of entries) {
+            if (item && item.row_key != null) {
+                roleDetailsByKey[String(item.row_key)] = item;
+            }
+        }
+    } catch {
+        // ignore malformed JSON
+    }
+    let activeViewedKey = null;
+    let lastModalTrigger = null;
+
+    function openViewerModal(rowKey, triggerEl = null) {
+        if (!viewerModal) return;
+        const data = roleDetailsByKey[String(rowKey)];
+        if (!data) return;
+
+        activeViewedKey = String(rowKey);
+        lastModalTrigger = triggerEl || document.activeElement;
+
+        const setText = (id, val) => {
+            const el = document.getElementById(id);
+            if (el) el.textContent = val && String(val).trim() !== '' ? String(val).trim() : '–';
+        };
+
+        setText('rv-display-name', data.display_name || 'ไม่ระบุชื่อ');
+        setText('rv-personal-id', data.personal_id);
+        setText('rv-role-label', data.role_label || data.access_role);
+        setText('rv-role-code', data.access_role ? `(${data.access_role})` : '');
+        setText('rv-role-description', data.role_description || 'ตามบทบาทที่กำหนดในระบบ');
+        setText('rv-unit-level1', data.unit_level1);
+        setText('rv-unit-level2', data.unit_level2);
+        setText('rv-updated-at', data.updated_at);
+        const updatedByEl = document.getElementById('rv-updated-by');
+        if (updatedByEl) {
+            updatedByEl.textContent = data.updated_by ? `โดย ${data.updated_by}` : '';
+        }
+
+        const statusPill = document.getElementById('rv-status-pill');
+        if (statusPill) {
+            statusPill.textContent = data.active ? 'ใช้งาน' : 'ปิด';
+            statusPill.className = `pill ${data.active ? 'workflow-clear' : 'workflow-neutral'}`;
+        }
+
+        viewerModal.hidden = false;
+        document.body.classList.add('modal-open');
+        viewerModal.querySelector('[data-close-role-modal]')?.focus();
+    }
+
+    function closeViewerModal({ restoreFocus = true } = {}) {
+        if (!viewerModal || viewerModal.hidden) return;
+        viewerModal.hidden = true;
+        document.body.classList.remove('modal-open');
+        if (restoreFocus && lastModalTrigger && typeof lastModalTrigger.focus === 'function') {
+            lastModalTrigger.focus();
+        }
+    }
+
+    viewerModal?.addEventListener('click', (e) => {
+        if (e.target === viewerModal || e.target.closest('[data-close-role-modal]')) {
+            closeViewerModal();
+        }
+    });
+
+    viewerEditBtn?.addEventListener('click', () => {
+        const key = activeViewedKey;
+        closeViewerModal({ restoreFocus: false });
+        if (key) openEditRow(key);
+    });
+
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && viewerModal && !viewerModal.hidden) {
+            e.preventDefault();
+            closeViewerModal();
+        }
+    });
+
+    function closeEditRow(rowKey, { restoreFocus = false } = {}) {
+        const displayRow = table.querySelector(`[data-role-row="${rowKey}"]`);
+        const editRow = table.querySelector(`[data-role-edit-row="${rowKey}"]`);
+        const editForm = document.getElementById(`role-edit-form-${rowKey}`);
+        if (editForm) editForm.reset();
+        if (editRow) editRow.hidden = true;
+        if (displayRow && !displayRow.dataset.filteredOut) {
+            displayRow.hidden = false;
+            if (restoreFocus) {
+                displayRow.querySelector('[data-role-edit]')?.focus();
+            }
+        }
+    }
+
+    function closeAllEditRows() {
+        for (const editRow of table.querySelectorAll('[data-role-edit-row]:not([hidden])')) {
+            closeEditRow(editRow.dataset.roleEditRow);
+        }
+    }
+
+    function openEditRow(rowKey) {
+        closeAllEditRows();
+        const displayRow = table.querySelector(`[data-role-row="${rowKey}"]`);
+        const editRow = table.querySelector(`[data-role-edit-row="${rowKey}"]`);
+        if (!displayRow || !editRow) return;
+        displayRow.hidden = true;
+        editRow.hidden = false;
+        const firstField = editRow.querySelector('input[name="display_name"], select[name="access_role"]');
+        if (firstField) {
+            firstField.focus();
+            if (typeof firstField.select === 'function') firstField.select();
+        }
+    }
+
+    table.addEventListener('click', (e) => {
+        const viewTrigger = e.target.closest('[data-role-view]');
+        if (viewTrigger) {
+            e.preventDefault();
+            openViewerModal(viewTrigger.dataset.roleView, viewTrigger);
+            return;
+        }
+        const editTrigger = e.target.closest('[data-role-edit]');
+        if (editTrigger) {
+            e.preventDefault();
+            openEditRow(editTrigger.dataset.roleEdit);
+            return;
+        }
+        const cancelTrigger = e.target.closest('[data-role-cancel]');
+        if (cancelTrigger) {
+            e.preventDefault();
+            closeEditRow(cancelTrigger.dataset.roleCancel, { restoreFocus: true });
+            const url = new URL(window.location.href);
+            if (url.searchParams.has('edit')) {
+                url.searchParams.delete('edit');
+                window.history.replaceState({}, '', url.pathname + url.search);
+            }
+        }
+    });
+
+    table.addEventListener('keydown', (e) => {
+        if (e.key !== 'Escape') return;
+        const editRow = e.target.closest('[data-role-edit-row]');
+        if (!editRow || editRow.hidden) return;
+        e.preventDefault();
+        closeEditRow(editRow.dataset.roleEditRow, { restoreFocus: true });
+    });
+
+    table.addEventListener('submit', (e) => {
+        const deleteForm = e.target.closest('[data-role-delete-form]');
+        if (!deleteForm) return;
+        const message = deleteForm.dataset.confirmMessage || 'ยืนยันการลบสิทธิ์ผู้ใช้งานนี้หรือไม่?';
+        if (!window.confirm(message)) {
+            e.preventDefault();
+        }
+    });
+
+    function applyFilter() {
+        const q = (searchInput?.value || '').trim().toLowerCase();
+        const role = roleSelect?.value || '';
+        const status = statusSelect?.value || '';
+        const hasFilter = q !== '' || role !== '' || status !== '';
+
+        const rows = Array.from(table.querySelectorAll('[data-role-row]'));
+        let visible = 0;
+
+        for (const row of rows) {
+            const key = row.dataset.roleRow;
+            const editRow = table.querySelector(`[data-role-edit-row="${key}"]`);
+            const matchQ = q === '' || (row.dataset.search || '').includes(q);
+            const matchRole = role === '' || row.dataset.role === role;
+            const matchStatus = status === '' || row.dataset.active === status;
+            const matched = matchQ && matchRole && matchStatus;
+
+            if (matched) {
+                delete row.dataset.filteredOut;
+                const isEditing = editRow && !editRow.hidden;
+                row.hidden = Boolean(isEditing);
+                visible += 1;
+            } else {
+                row.dataset.filteredOut = '1';
+                if (editRow && !editRow.hidden) {
+                    closeEditRow(key);
+                }
+                row.hidden = true;
+            }
+        }
+
+        if (clearBtn) clearBtn.hidden = !hasFilter;
+        if (emptyRow) emptyRow.hidden = !(rows.length > 0 && visible === 0);
+        if (countPill) {
+            const total = Number(countPill.dataset.total || rows.length);
+            countPill.textContent = hasFilter
+                ? `แสดง ${visible} จาก ${total} รายการ`
+                : `ทั้งหมด ${total} รายการ`;
+        }
+    }
+
+    searchInput?.addEventListener('input', applyFilter);
+    roleSelect?.addEventListener('change', applyFilter);
+    statusSelect?.addEventListener('change', applyFilter);
+    clearBtn?.addEventListener('click', () => {
+        if (searchInput) searchInput.value = '';
+        if (roleSelect) roleSelect.value = '';
+        if (statusSelect) statusSelect.value = '';
+        applyFilter();
+        searchInput?.focus();
+    });
+})();

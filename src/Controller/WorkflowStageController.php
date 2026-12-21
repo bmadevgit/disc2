@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Controller;
 
 use App\Application\Query\{InvestigationDossierQuery, WorkflowPipelineQuery};
-use App\Domain\Access\AccessRole;
 use App\Security\CaseVoter;
 use App\Security\User;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -91,12 +90,6 @@ final class WorkflowStageController extends AbstractController
 
     private function gateRead(User $user): ?Response
     {
-        if (in_array($user->scope->role, [AccessRole::Executive, AccessRole::UnitHead], true)) {
-            return $this->redirectToRoute('dashboard');
-        }
-        if ($user->scope->role === AccessRole::None) {
-            return $this->render('case/unassigned.html.twig');
-        }
         return null;
     }
 }

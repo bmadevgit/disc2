@@ -125,8 +125,12 @@ final class LoginFlowTest extends SyntheticDatabaseTestCase
         self::assertSame(419, $this->response()->getStatusCode());
         $this->client->request('POST', '/_test/security/1', ['csrf' => $token]);
         self::assertSame(200, $this->response()->getStatusCode());
-        $this->db->exec('UPDATE uat_access_assignments SET active=0');
-        foreach ([1, 9999] as $caseId) {
+        // Even if an assignment is disabled, additive baseline preserves access to own created case 1, while denying foreign/non-existent cases (403).
+        $this->db->exec("UPDATE uat_access_assignments SET active=0 WHERE bma_personal_id='2'");
+        $this->client->request('POST', '/_test/security/1', ['csrf' => $token]);
+        self::assertSame(200, $this->response()->getStatusCode());
+        $this->db->exec("INSERT INTO cases(id,submitted_by_id) VALUES(2,'other')");
+        foreach ([2, 9999] as $caseId) {
             $this->client->request('POST', '/_test/security/'.$caseId, ['csrf' => $token]);
             self::assertSame(403, $this->response()->getStatusCode());
             self::assertSame('ไม่มีสิทธิ์', $this->response()->getContent());

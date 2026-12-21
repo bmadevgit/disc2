@@ -80,7 +80,8 @@ final readonly class CaseListQuery
                 || ($filters['finding'] !== '' && !isset($counts[$filters['finding']]))) {
                 continue;
             }
-            $visibleCases[] = $case + ['agency' => $agencyDisplay, 'counts' => $counts, 'subject_count' => array_sum($counts)];
+            $canEdit = ($case['submitted_by_id'] ?? '') !== '' && (string)$case['submitted_by_id'] === $scope->actorId;
+            $visibleCases[] = $case + ['agency' => $agencyDisplay, 'counts' => $counts, 'subject_count' => array_sum($counts), 'can_edit' => $canEdit];
         }
         asort($options['unit'], SORT_NATURAL);
         asort($options['type'], SORT_NATURAL);

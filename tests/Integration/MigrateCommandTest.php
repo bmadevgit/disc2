@@ -11,7 +11,19 @@ use Symfony\Component\Console\Tester\CommandTester;
 
 final class MigrateCommandTest extends SyntheticDatabaseTestCase
 {
-    private const VERSIONS = ['001_uat', '002_comment2', '003_subject_national_id', '004_workflow', '005_investigation_dossiers', '006_investigation_action_rounds', '007_investigation_suspect_details', '008_investigation_teams_and_extensions'];
+    private const VERSIONS = [
+        '001_uat',
+        '002_comment2',
+        '003_subject_national_id',
+        '004_workflow',
+        '005_investigation_dossiers',
+        '006_investigation_action_rounds',
+        '007_investigation_suspect_details',
+        '008_investigation_teams_and_extensions',
+        '009_investigation_dossier_refactor',
+        '010_role_audit_logs',
+        '011_rbac_additive_model',
+    ];
 
     public function testFreshBaseAndRepeatedRunPreservesRecords(): void
     {

@@ -109,8 +109,10 @@ final readonly class WorkflowPipelineQuery
             $hasGround = ($counts['ground'] ?? 0) > 0;
             $skipped = $track !== null && ($track['process_mode'] ?? '') === 'skip';
             $qualifiedForInquiry = $hasGround || $skipped;
+            $canEdit = ($case['submitted_by_id'] ?? '') !== '' && (string)$case['submitted_by_id'] === $scope->actorId;
             $dossiers[] = [
                 'case_id' => $caseId,
+                'can_edit' => $canEdit,
                 'case_number' => $case['เลขที่สำนวน'] ?: '#' . $caseId,
                 'unit' => $case['unit'] ?: 'ยังไม่ระบุ',
                 'case_type' => $case['case_type'] ?: 'ยังไม่ระบุ',

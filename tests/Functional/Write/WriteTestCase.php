@@ -62,7 +62,7 @@ abstract class WriteTestCase extends SyntheticDatabaseTestCase
     protected function state(): array
     {
         $state = [];
-        foreach (['cases','uat_case_meta','uat_case_owners','uat_subjects','uat_subject_status_history','uat_access_assignments','uat_audit_log'] as $table) {
+        foreach (['cases','uat_case_meta','uat_case_owners','uat_subjects','uat_subject_status_history','uat_access_assignments','uat_audit_log','role_audit_logs'] as $table) {
             $state[$table] = $this->rows("SELECT * FROM $table ORDER BY rowid");
         }
         return $state;

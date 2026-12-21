@@ -76,12 +76,22 @@ final readonly class LoginService
     private function resolveBma(array $record, string $email, string $username): ?User
     {
         $id = $record['LdapPersonalID'];
-        $unit = $this->users->unitFor($id);
-        if ($unit === null && trim($record['UnitLevel1'] ?? '') !== '') {
-            $this->users->assignInitialUnit($id, $email, trim($record['UnitLevel1']));
-            $unit = $this->users->unitFor($id);
+        $u1 = trim($record['UnitLevel1'] ?? '');
+        $u2 = trim($record['UnitLevel2'] ?? '');
+        $u3 = trim($record['UnitLevel3'] ?? '');
+        $units = $this->users->unitsFor($id);
+        if ($units === null && $u1 !== '') {
+            $this->users->assignInitialUnit($id, $email, $u1, $u2, $u3);
+            $units = $this->users->unitsFor($id);
+        } elseif ($units !== null && ($u2 !== '' || $u3 !== '')) {
+            $this->users->updateSessionUnits(
+                $id,
+                $u2 !== '' ? $u2 : $units['unit_level2'],
+                $u3 !== '' ? $u3 : $units['unit_level3'],
+            );
+            $units = $this->users->unitsFor($id);
         }
-        if ($unit === null || $unit === '') {
+        if ($units === null || $units['unit_level1'] === '') {
             return null;
         }
         $name = trim(implode(' ', array_filter(array_map('trim', [
@@ -93,7 +103,14 @@ final readonly class LoginService
                 $name = trim($record['LdapFirstName'].' '.($record['LdapLastName'] ?? ''));
             }
         }
-        return $this->provider->fromBma($id, $name ?: $username, $email, $unit);
+        return $this->provider->fromBma(
+            $id,
+            $name ?: $username,
+            $email,
+            $units['unit_level1'],
+            $units['unit_level2'],
+            $units['unit_level3'],
+        );
     }
 
     private function checkLimit(string $ip): void

@@ -15,16 +15,15 @@ use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
 
 final class VoterTest extends SyntheticDatabaseTestCase
 {
-    public function testSymfonyDecisionsForEveryRoleAndCase(): void
+    public function testSymfonyDecisionsForEveryAdditiveRoleAndCase(): void
     {
         $this->copiedFixture();
         $db = new PDO('sqlite:'.$this->path, options: [PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
-        $db->exec("UPDATE uat_case_meta SET unit_level1='A',unit_level2='G';
-            DELETE FROM uat_case_owners;
-            INSERT INTO cases(id) VALUES(2),(3);
-            INSERT INTO uat_case_meta(case_id,unit_level1,unit_level2) VALUES(2,'A','H'),(3,'B','G');
-            INSERT INTO uat_case_owners(case_id,bma_personal_id,owner_name,ended_at) VALUES
-            (1,'owner','Owner',NULL),(1,'former','Former','2024-01-01'),(3,'other','Other',NULL)");
+        $db->exec("UPDATE cases SET submitted_by_id='owner' WHERE id=1;
+            UPDATE uat_case_meta SET unit_level1='A',unit_level2='D1',unit_level3='G1' WHERE case_id=1;
+            INSERT INTO cases(id,submitted_by_id) VALUES(2,'other'),(3,'other'),(4,'admin');
+            INSERT INTO uat_case_meta(case_id,unit_level1,unit_level2,unit_level3) VALUES
+            (2,'A','D1','G2'),(3,'A','D2','G3'),(4,'B','D9','G9')");
         $kernel = new Kernel('test', true);
         $kernel->boot();
         try {
@@ -32,36 +31,34 @@ final class VoterTest extends SyntheticDatabaseTestCase
             $services->set(PDO::class, $db);
             $tokens = $services->get('security.token_storage');
             $checker = $services->get('security.authorization_checker');
-            // Actor, assignment, session unit, readable cases, writable cases, create, dashboard units.
+
+            // id, role, session[u1,u2,u3], readable, writable, create, dashboard, admin
             $rows = [
-                [null, null, '', [], [], false, []],
-                ['admin', null, '', [1,2,3], [1,2,3], true, ['A','B']],
-                ['super', null, '', [1,2,3], [1,2,3], true, ['A','B']],
-                ['exec', 'executive', '', [], [], false, ['A','B']],
-                ['head', 'unit_head', '', [], [], false, ['A']],
-                ['group', 'group_head', '', [1], [], false, []],
-                ['owner', 'case_owner', '', [1], [1], true, []],
-                ['former', 'case_owner', '', [], [], true, []],
-                ['other', 'case_owner', '', [3], [3], true, []],
-                ['unassigned', null, '', [], [], false, []],
-                ['owner', null, 'B', [1], [1], true, []],
+                [null, null, ['', '', ''], [], [], false, false, false],
+                ['admin', 'admin', ['A', 'D1', 'G1'], [4], [4], true, true, true],
+                ['super', null, ['A', 'D1', 'G1'], [], [], true, true, true],
+                ['exec', 'executive', ['A', 'D1', 'G1'], [1, 2, 3, 4], [], true, true, false],
+                ['agency', 'agency_head', ['A', 'D9', 'G9'], [1, 2, 3], [], true, true, false],
+                ['div', 'division_head', ['B', 'D1', 'G9'], [1, 2], [], true, true, false],
+                ['grp', 'group_head', ['B', 'D9', 'G1'], [1], [], true, true, false],
+                ['owner', 'case_owner', ['B', 'D9', 'G9'], [1], [1], true, false, false],
+                ['other', 'case_owner', ['A', 'D1', 'G1'], [2, 3], [2, 3], true, false, false],
+                ['unassigned', null, ['', '', ''], [], [], true, false, false],
             ];
-            foreach ($rows as [$id, $role, $unit, $readable, $writable, $create, $dashboardUnits]) {
-                $assignment = $role ? new AccessAssignment($id, AccessRole::from($role), 'A', 'G') : null;
-                $scope = CaseScope::forActor($id, $id === 'admin', $id === 'super', $assignment, $unit);
-                $user = new User($scope, 'Synthetic actor', 'demo', true, $unit);
+
+            foreach ($rows as [$id, $role, $units, $readable, $writable, $create, $dashboard, $admin]) {
+                $assignment = $role ? new AccessAssignment($id, AccessRole::from($role)) : null;
+                $scope = CaseScope::forActor($id, $id === 'admin', $id === 'super', $assignment, $units[0], $units[1], $units[2]);
+                $user = new User($scope, 'Synthetic actor', 'demo', true, $units[0], '', $units[1], $units[2]);
                 $tokens->setToken($id ? new UsernamePasswordToken($user, 'main', $user->getRoles()) : null);
-                $admin = in_array($id, ['admin', 'super'], true);
+
                 self::assertSame($admin, $checker->isGranted('DISC_ADMIN'), (string)$id);
                 self::assertSame($create, $checker->isGranted('CASE_CREATE'), (string)$id);
-                self::assertSame($dashboardUnits !== [], $checker->isGranted('DASHBOARD_VIEW'), (string)$id);
-                foreach (['A','B'] as $dashboardUnit) {
-                    self::assertSame(in_array($dashboardUnit, $dashboardUnits, true), $checker->isGranted('DASHBOARD_UNIT', $dashboardUnit));
-                }
-                foreach ([1,2,3] as $case) {
-                    self::assertSame(in_array($case, $readable, true), $checker->isGranted('CASE_READ', $case), "$id/$case");
-                    self::assertSame(in_array($case, $writable, true), $checker->isGranted('CASE_WRITE', $case), "$id/$case");
-                    self::assertSame($admin, $checker->isGranted('SUBJECT_IDENTITY_VIEW', $case), "$id/$case");
+                self::assertSame($dashboard, $checker->isGranted('DASHBOARD_VIEW'), (string)$id);
+                foreach ([1, 2, 3, 4] as $case) {
+                    self::assertSame(in_array($case, $readable, true), $checker->isGranted('CASE_READ', $case), "$id/read/$case");
+                    self::assertSame(in_array($case, $writable, true), $checker->isGranted('CASE_WRITE', $case), "$id/write/$case");
+                    self::assertSame($admin, $checker->isGranted('SUBJECT_IDENTITY_VIEW', $case), "$id/id/$case");
                 }
                 self::assertFalse($checker->isGranted('CASE_READ', 0));
                 self::assertFalse($checker->isGranted('CASE_WRITE', -1));

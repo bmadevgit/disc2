@@ -15,7 +15,7 @@
         </div>
         <div class="hero-actions">
             <a class="btn secondary" href="{{ path('csc_tracking') }}">← 4.1 ติดตามสถานะส่งต่อ ก.ก.</a>
-            <a class="btn green" href="{{ path('appeals_index') }}">ไปเมนู 5: อุทธรณ์และคดีปกครอง →</a>
+            <button type="button" class="btn gray" disabled title="5.1 บันทึกผลอุทธรณ์และคดีปกครอง ปิดการใช้งานชั่วคราว">เมนู 5: อุทธรณ์และคดีปกครอง (ปิดใช้งาน)</button>
         </div>
     </section>
 
@@ -90,7 +90,7 @@
                                 <div class="actions" style="justify-content:flex-end;margin-top:0">
                                     <a class="btn small secondary" href="{{ path('case_detail', {id: r.case_id, page: 4}) }}">จัดการคำสั่ง</a>
                                     {% if r.order_number %}
-                                        <a class="btn small gray" href="{{ path('appeals_index') }}">บันทึกอุทธรณ์</a>
+                                        <button type="button" class="btn small gray" disabled title="5.1 บันทึกผลอุทธรณ์และคดีปกครอง ปิดการใช้งานชั่วคราว">บันทึกอุทธรณ์ (ปิดใช้งาน)</button>
                                     {% endif %}
                                 </div>
                             </td>

@@ -22,8 +22,10 @@ final readonly class UpdateCase
             $actor = $this->access->editor($user, $id);
             $case = $this->cases->find($id);
             $unit = $this->information->unit($actor, $fields);
+            $unitLevel2 = $this->information->unitLevel2($actor, $fields);
+            $unitLevel3 = $this->information->unitLevel3($actor, $fields);
             $this->cases->updateHeader($id, $fields['case_number'], $unit);
-            $this->information->save($id, $unit, $fields, $case['case_type'] ?? '');
+            $this->information->save($id, $unit, $fields, $case['case_type'] ?? '', $unitLevel2, $unitLevel3);
             foreach ($subjects as $index => $subject) {
                 $this->subjects->apply($id, $index + 1, $subject, $actor->scope->canAdminister(), count($subjects));
             }

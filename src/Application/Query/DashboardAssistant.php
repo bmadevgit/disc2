@@ -54,7 +54,7 @@ final readonly class DashboardAssistant
         $byProcess = [];
         $today = (new DateTimeImmutable('now', new DateTimeZone('Asia/Bangkok')))->format('Y-m-d');
         $start = CalendarDate::parse($today);
-        foreach ($this->tracks->deadlines() as $track) {
+        foreach ($this->tracks->deadlines($scope) as $track) {
             $type = $track['track_type'];
             if (TrackType::tryFrom($type) === null) {
                 continue;

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Persistence\Repository;
 
+use App\Domain\Access\CaseScope;
 use App\Domain\Workflow\DeadlineResult;
 use App\Domain\Workflow\TrackType;
 use DomainException;
@@ -57,12 +58,20 @@ final class TrackRepository extends Repository
             WHERE t.case_id=? AND t.track_type<>'fact' AND ts.ended_at IS NULL LIMIT 1", [$caseId])->fetchColumn();
     }
 
-    /** Admin dashboard deadlines in effective due date order. */
-    public function deadlines(): array
+    /** Dashboard deadlines in effective due date order, filtered by CaseScope when provided. */
+    public function deadlines(?CaseScope $scope = null): array
     {
+        if ($scope === null) {
+            return $this->rows("SELECT t.*,c.เลขที่สำนวน,COALESCE((SELECT new_due_date FROM uat_extensions e WHERE e.track_id=t.id
+                ORDER BY sequence_no DESC LIMIT 1),t.due_date) effective_due FROM uat_tracks t JOIN cases c ON c.id=t.case_id
+                WHERE t.due_date<>'' ORDER BY effective_due");
+        }
+        [$where, $values] = CaseRepository::scopeWhere($scope);
+        $scopeClause = $where === '' ? '' : ' AND '.substr($where, 6);
         return $this->rows("SELECT t.*,c.เลขที่สำนวน,COALESCE((SELECT new_due_date FROM uat_extensions e WHERE e.track_id=t.id
-            ORDER BY sequence_no DESC LIMIT 1),t.due_date) effective_due FROM uat_tracks t JOIN cases c ON c.id=t.case_id
-            WHERE t.due_date<>'' ORDER BY effective_due");
+            ORDER BY sequence_no DESC LIMIT 1),t.due_date) effective_due FROM uat_tracks t
+            JOIN cases c ON c.id=t.case_id LEFT JOIN uat_case_meta m ON m.case_id=c.id
+            WHERE t.due_date<>''$scopeClause ORDER BY effective_due", $values);
     }
 
     public function currentDiscipline(int $caseId, int $subjectId): ?array

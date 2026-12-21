@@ -16,13 +16,40 @@ final readonly class CaseInformation
 
     public function unit(User $actor, array $fields): string
     {
-        return $actor->scope->canAdminister() ? $fields['responsible_unit'] : ($actor->scope->unit ?: $actor->sessionUnit);
+        $sessionUnit = $actor->scope->unit !== '' ? $actor->scope->unit : $actor->sessionUnit;
+        return $sessionUnit !== '' ? $sessionUnit : ($fields['responsible_unit'] ?? '');
     }
 
-    public function save(int $id, string $unit, array $fields, string $storedType): void
+    public function unitLevel2(User $actor, array $fields): string
     {
-        $this->cases->saveMetadata($id, $unit, $fields['unit_level2'], $fields['source_type'] ?? '',
-            $fields['source_other'] ?? '', $fields['received_date'], $fields['preliminary_allegation']);
+        $provided = $fields['unit_level2'] ?? '';
+        if ($provided !== '') {
+            return $provided;
+        }
+        return $actor->scope->unitLevel2 !== '' ? $actor->scope->unitLevel2 : $actor->sessionUnitLevel2;
+    }
+
+    public function unitLevel3(User $actor, array $fields): string
+    {
+        $provided = $fields['unit_level3'] ?? '';
+        if ($provided !== '') {
+            return $provided;
+        }
+        return $actor->scope->unitLevel3 !== '' ? $actor->scope->unitLevel3 : $actor->sessionUnitLevel3;
+    }
+
+    public function save(int $id, string $unit, array $fields, string $storedType, string $unitLevel2 = '', string $unitLevel3 = ''): void
+    {
+        $this->cases->saveMetadata(
+            $id,
+            $unit,
+            $unitLevel2 !== '' ? $unitLevel2 : ($fields['unit_level2'] ?? ''),
+            $fields['source_type'] ?? '',
+            $fields['source_other'] ?? '',
+            $fields['received_date'],
+            $fields['preliminary_allegation'],
+            $unitLevel3 !== '' ? $unitLevel3 : ($fields['unit_level3'] ?? ''),
+        );
         if (isset($fields['case_type'])) {
             $type = $fields['case_type'];
             if ($type !== '' && $type !== $storedType && !CaseType::isValid($type)) {

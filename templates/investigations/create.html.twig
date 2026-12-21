@@ -66,7 +66,7 @@
 {% block title %}{{ isEdit ? ('สำนวนสืบสวน ' ~ dossier.dossier_code ~ ' · สำนวนสืบสวน') : 'สร้างสำนวนสืบสวน · สำนวนสืบสวน' }} · BMA DCTS{% endblock %}
 {% block breadcrumb_parents %}<span class="breadcrumb-sep" aria-hidden="true">›</span><a href="{{ path('investigation_index') }}">สำนวนสืบสวน</a>{% endblock %}
 {% block breadcrumb %}{{ isEdit ? dossier.dossier_code : 'สร้างสำนวนสืบสวน' }}{% endblock %}
-{% block page_title %}{{ isEdit ? ('สำนวนสืบสวน — แก้ไขสำนวน ' ~ dossier.dossier_code) : 'สำนวนสืบสวน — สร้างสำนวนสืบสวน' }}{% endblock %}
+{% block page_title %}{{ isEdit ? ((canEdit ? 'สำนวนสืบสวน — แก้ไขสำนวน ' : 'สำนวนสืบสวน — ดูรายละเอียดสำนวน ') ~ dossier.dossier_code) : 'สำนวนสืบสวน — สร้างสำนวนสืบสวน' }}{% endblock %}
 {% block nav_active %}{{ isEdit ? 'investigation_edit' : 'investigation_create' }}{% endblock %}
 
 {% block content %}
@@ -91,7 +91,7 @@
             </div>
             <div class="hero-actions">
                 <span class="pill {{ canEdit ? 'workflow-clear' : 'readonly' }}">{{ canEdit ? 'แก้ไขได้' : 'อ่านอย่างเดียว' }}</span>
-                {% if dossier.action_type == 'skip' and selectedCaseIds|length > 0 and is_granted('CASE_CREATE') %}
+                {% if dossier.action_type == 'skip' and selectedCaseIds|length > 0 and canEdit %}
                     <a class="btn small green" href="{{ path('inquiry_create') }}?from_case={{ selectedCaseIds[0] }}">ส่งต่อเมนู 3 (สำนวนสอบสวน) →</a>
                 {% endif %}
             </div>

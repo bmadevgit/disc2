@@ -388,10 +388,19 @@ final class InvestigationDossierWriteTest extends WriteTestCase
         $trackPage = $this->client->request('GET', '/track.php?case_id=1&type=discipline_serious&track_id=10');
         self::assertStringContainsString('ชุดที่ 1 : สอบสวนประเด็นการจัดซื้อจัดจ้าง', $trackPage->text());
 
-        // GroupHead (demo-reader) cannot create/save (403)
+        // GroupHead (demo-reader) CAN open /investigations/new under the additive model (Create allowed for all authenticated users),
+        // but gets 403 when trying to save an investigation dossier linked to a case created by another user.
         $this->login('demo-reader');
         $this->client->request('GET', '/investigations/new');
-        self::assertSame(403, $this->client->getResponse()->getStatusCode());
+        self::assertSame(200, $this->client->getResponse()->getStatusCode());
+        $this->post([
+            'dossier_code' => 'INV-READER-FORBIDDEN',
+            'case_ids' => ['1'],
+            'dossier_type' => 'ทุจริต คอร์รัปชั่น',
+            'suspect_mode' => 'unknown',
+            'action_type' => 'conduct',
+            'teams' => [0 => ['investigation_method' => 'authority_direct', 'action_start_date' => '2026-11-30']],
+        ], 403, '/investigations/save');
     }
 
     public function testCaseViewerModalDataAndConditionalSuspectFieldsValidation(): void

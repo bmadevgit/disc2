@@ -16,7 +16,7 @@ final readonly class WriteAccess
     {
     }
 
-    /** Recheck the actor and active ownership under the same writer lock as the mutation. */
+    /** Recheck the actor and record ownership under the same writer lock as the mutation. */
     public function editor(User $user, ?int $caseId = null): User
     {
         $actor = $this->current($user);
@@ -25,9 +25,6 @@ final readonly class WriteAccess
         }
         if ($caseId !== null) {
             $case = $this->cases->access($caseId);
-            if ($case === null && $actor->scope->canAdminister()) {
-                throw new WriteFailure('ไม่พบสำนวน', 404);
-            }
             if ($case === null || !$actor->scope->canWrite($case)) {
                 throw new AccessDeniedException();
             }
@@ -35,11 +32,13 @@ final readonly class WriteAccess
         return $actor;
     }
 
-    public function administrator(User $user): void
+    public function administrator(User $user): User
     {
-        if (!$this->current($user)->scope->canAdminister()) {
+        $actor = $this->current($user);
+        if (!$actor->scope->canAdminister()) {
             throw new AccessDeniedException();
         }
+        return $actor;
     }
 
     private function current(User $user): User

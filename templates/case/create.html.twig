@@ -4,7 +4,7 @@
 {% block title %}{{ isEdit ? ('ข้อมูลเรื่อง ' ~ intake.case_number ~ ' · ทะเบียนเรื่อง') : '1.2 รับเรื่อง · ทะเบียนเรื่อง' }} · BMA DCTS{% endblock %}
 {% block breadcrumb_parents %}<span class="breadcrumb-sep" aria-hidden="true">›</span><a href="{{ path('case_index') }}">1. ทะเบียนเรื่อง</a>{% if isEdit %}<span class="breadcrumb-sep" aria-hidden="true">›</span><a href="{{ path('case_index') }}">1.1 เรื่องทั้งหมด</a>{% endif %}{% endblock %}
 {% block breadcrumb %}{{ isEdit ? intake.case_number : '1.2 รับเรื่อง' }}{% endblock %}
-{% block page_title %}{{ isEdit ? ('ทะเบียนเรื่อง — ดู / แก้ไขเรื่อง ' ~ intake.case_number) : 'ทะเบียนเรื่อง — รับเรื่อง' }}{% endblock %}
+{% block page_title %}{{ isEdit ? ((canEdit ? 'ทะเบียนเรื่อง — ดู / แก้ไขเรื่อง ' : 'ทะเบียนเรื่อง — ดูข้อมูลเรื่อง ') ~ intake.case_number) : 'ทะเบียนเรื่อง — รับเรื่อง' }}{% endblock %}
 {% block nav_active %}{{ isEdit ? 'case_intake_view' : 'case_create' }}{% endblock %}
 {% block content %}
     {% set agencyGroups = constant('App\\Domain\\CaseFile\\BmaAgency::GROUPS') %}
@@ -46,7 +46,8 @@
             <input type="hidden" name="return_to" value="case_index">
         {% endif %}
         <input type="hidden" id="responsible-unit-hidden" name="responsible_unit" value="{{ intake.responsible_unit ?: (app.user.scope.unit ?: app.user.sessionUnit) }}">
-        <input type="hidden" id="unit-level2-hidden" name="unit_level2" value="{{ intake.unit_level2 ?? '' }}">
+        <input type="hidden" id="unit-level2-hidden" name="unit_level2" value="{{ intake.unit_level2 ?: (app.user.scope.unitLevel2 ?: app.user.sessionUnitLevel2) }}">
+        <input type="hidden" id="unit-level3-hidden" name="unit_level3" value="{{ intake.unit_level3 ?: (app.user.scope.unitLevel3 ?: app.user.sessionUnitLevel3) }}">
         <input type="hidden" id="primary-source-hidden" name="source_type" value="{{ savedSources[0].source_type ?? '' }}">
         <input type="hidden" id="primary-source-other-hidden" name="source_other" value="{{ savedSources[0].source_other ?? '' }}">
 
@@ -451,6 +452,7 @@
             const section = document.getElementById('agency-section');
             const hiddenUnit = document.getElementById('responsible-unit-hidden');
             const hiddenLevel2 = document.getElementById('unit-level2-hidden');
+            const hiddenLevel3 = document.getElementById('unit-level3-hidden');
             const primarySourceHidden = document.getElementById('primary-source-hidden');
             const primarySourceOtherHidden = document.getElementById('primary-source-other-hidden');
             const receivedDate = document.getElementById('received-date');
@@ -477,7 +479,12 @@
                     hiddenUnit.value = bureauVal ? `${agency} / ${bureauVal}` : agency;
                 }
                 const subParts = [division.value.trim(), section.value.trim()].filter(Boolean);
-                hiddenLevel2.value = subParts.join(' · ');
+                if (subParts.length > 0) {
+                    hiddenLevel2.value = subParts.join(' · ');
+                }
+                if (hiddenLevel3 && section.value.trim()) {
+                    hiddenLevel3.value = section.value.trim();
+                }
             }
 
             function isOtherSource(value) {

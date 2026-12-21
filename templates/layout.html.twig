@@ -50,8 +50,7 @@
                     </a>
                 {% endif %}
 
-                {% if role not in ['executive', 'unit_head'] %}
-                    {% set stage1Active = activeNav in ['case_index', 'case_home', 'case_create', 'case_intake_view', 'case_detail', 'case_detail_clean', 'subject_detail', 'subject_detail_clean'] %}
+                {% set stage1Active = activeNav in ['case_index', 'case_home', 'case_create', 'case_intake_view', 'case_detail', 'case_detail_clean', 'subject_detail', 'subject_detail_clean'] %}
                     {% set stage2Active = activeNav in ['investigation_index', 'investigation_create', 'investigation_edit'] %}
                     {% set stage3Active = activeNav in ['inquiry_index', 'inquiry_create', 'discipline_track', 'discipline_track_clean', 'discipline_results', 'discipline_results_clean'] %}
                     {% set stage4Active = activeNav in ['csc_tracking', 'csc_penalties'] %}
@@ -163,7 +162,7 @@
                     </details>
 
                     {# 5. การอุทธรณ์และคดีปกครอง (Appeals & Administrative Court) #}
-                    <details class="sidebar-group"{{ stage5Active ? ' open' : '' }}>
+                    {# <details class="sidebar-group"{{ stage5Active ? ' open' : '' }}>
                         <summary class="sidebar-group-summary{{ stage5Active ? ' is-current' }}">
                             <span class="sidebar-stage-num">5</span>
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -177,13 +176,13 @@
                             <span class="sidebar-chevron" aria-hidden="true"></span>
                         </summary>
                         <div class="sidebar-subnav">
-                            <a class="sidebar-sublink{{ activeNav == 'appeals_index' ? ' active' }}" href="{{ path('appeals_index') }}">
+                            <span class="sidebar-sublink is-disabled" aria-disabled="true" title="ปิดการใช้งานชั่วคราว">
                                 <span class="sidebar-subnum">5.1</span>
                                 <span>บันทึกผลอุทธรณ์และคดีปกครอง</span>
-                            </a>
+                                <span class="sidebar-disabled-tag">ปิดใช้งาน</span>
+                            </span>
                         </div>
-                    </details>
-                {% endif %}
+                    </details> #}
 
                 {% if isAdmin %}
                     <div class="sidebar-section-label">ผู้ดูแลระบบ</div>
@@ -219,7 +218,7 @@
                     </button>
                     <div class="topbar-heading">
                         <nav class="breadcrumbs" aria-label="เส้นทางหน้า">
-                            <a href="{{ role in ['executive', 'unit_head'] ? path('dashboard') : path('case_index') }}">หน้าหลัก</a>
+                            <a href="{{ path('case_index') }}">หน้าหลัก</a>
                             {% block breadcrumb_parents %}{% endblock %}
                             <span class="breadcrumb-sep" aria-hidden="true">›</span>
                             <span class="breadcrumb-current" aria-current="page">{% block breadcrumb %}รายการสำนวน{% endblock %}</span>

@@ -45,11 +45,12 @@ try {
     $pdo->beginTransaction();
     $accounts = [];
     $user = $pdo->prepare('INSERT INTO users(username,name,password_hash,role) VALUES(?,?,?,?)');
-    $assign = $pdo->prepare('INSERT INTO uat_access_assignments(bma_personal_id,display_name,access_role,unit_level1,unit_level2) VALUES(?,?,?,?,?)');
+    $assign = $pdo->prepare('INSERT INTO uat_access_assignments(bma_personal_id,display_name,access_role,unit_level1,unit_level2,unit_level3) VALUES(?,?,?,?,?,?)');
     $unit = 'สำนักงานตัวอย่าง';
+    $division = 'ส่วนตัวอย่าง';
     $group = 'กลุ่มงานวินัยตัวอย่าง';
     foreach ([
-        'demo-admin'=>['ผู้ดูแลระบบสมมติ','admin',''],
+        'demo-admin'=>['ผู้ดูแลระบบสมมติ','admin','admin'],
         'demo-owner'=>['เจ้าของสำนวนสมมติ','user','case_owner'],
         'demo-reader'=>['หัวหน้ากลุ่มงานสมมติ','user','group_head'],
     ] as $username=>[$name,$role,$access]) {
@@ -57,15 +58,15 @@ try {
         $accounts[$username] = $password;
         $user->execute([$username,$name,password_hash($password,PASSWORD_DEFAULT),$role]);
         $userId = $pdo->lastInsertId();
-        if ($access !== '') $assign->execute([$userId,$name,$access,$unit,$group]);
+        $assign->execute([$userId,$name,$access,$access === 'admin' ? '' : $unit,$access === 'admin' ? '' : $division,$access === 'admin' ? '' : $group]);
         if ($access === 'case_owner') $ownerId = $userId;
     }
 
     $pdo->prepare('INSERT INTO cases (เลขที่สำนวน,หน่วยงานต้นเรื่อง,unit_level1,submitted_by_id) VALUES(?,?,?,?)')
         ->execute(['DEMO-001',$unit,$unit,$ownerId]);
     $caseId = $pdo->lastInsertId();
-    $pdo->prepare('INSERT INTO uat_case_meta (case_id,responsible_unit,unit_level1,unit_level2,case_type,is_test) VALUES(?,?,?,?,?,1)')
-        ->execute([$caseId,$unit,$unit,$group,'การเงินและบัญชี']);
+    $pdo->prepare('INSERT INTO uat_case_meta (case_id,responsible_unit,unit_level1,unit_level2,unit_level3,case_type,is_test) VALUES(?,?,?,?,?,?,1)')
+        ->execute([$caseId,$unit,$unit,$division,$group,'การเงินและบัญชี']);
     $pdo->prepare('INSERT INTO uat_case_owners(case_id,bma_personal_id,owner_name) VALUES(?,?,?)')
         ->execute([$caseId,$ownerId,'เจ้าของสำนวนสมมติ']);
     $subject = $pdo->prepare('INSERT INTO uat_subjects(case_id,sequence_no,first_name_th,reference_code) VALUES(?,?,?,?)');

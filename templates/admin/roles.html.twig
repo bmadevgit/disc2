@@ -5,24 +5,53 @@
 {% block page_title %}กำหนดสิทธิ์ผู้ใช้งานระบบ{% endblock %}
 {% block nav_active %}access_roles{% endblock %}
 {% block content %}
+    {% set csrfToken = csrf_token('disc2_form') %}
+    {% set activeCount = rows|filter(r => r.active)|length %}
+    {% set roleDetailsList = [] %}
+    {% for r in rows %}
+        {% set roleLabel = roleLabels[r.access_role] ?? r.access_role %}
+        {% set roleDetailsList = roleDetailsList|merge([{
+            row_key: loop.index ~ '',
+            personal_id: r.bma_personal_id,
+            display_name: r.display_name,
+            access_role: r.access_role,
+            role_label: roleLabel,
+            role_description: roleDescriptions[r.access_role] ?? '',
+            active: r.active ? true : false,
+            updated_at: r.last_modified_display ?: (r.updated_at ?? ''),
+            updated_by: r.last_modified_actor ?? ''
+        }]) %}
+    {% endfor %}
+
     <section class="card hero">
         <div>
             <a class="back-link" href="{{ path('dashboard') }}">← กลับภาพรวม (Dashboard)</a>
             <h1 class="section-title">กำหนดสิทธิ์ผู้ใช้งานระบบ</h1>
-            <div class="muted">บริหารจัดการบทบาท (Role) และขอบเขตการเข้าถึงข้อมูลสำนวนวินัยตามหน่วยงาน</div>
+            <div class="muted">บริหารจัดการบทบาท (Role) และขอบเขตการเข้าถึงข้อมูลสำนวนวินัย (ข้อมูลหน่วยงาน UnitLevel1–3 อ้างอิงจาก Auth Session)</div>
         </div>
-        <span class="pill workflow-clear tabular">{{ rows|length }} บัญชีที่กำหนดสิทธิ์</span>
+        <div class="hero-actions">
+            <span class="pill workflow-clear tabular">ใช้งาน {{ activeCount }} บัญชี</span>
+            <span class="pill workflow-neutral tabular">ทั้งหมด {{ rows|length }} บัญชี</span>
+        </div>
     </section>
+
+    {% if app.request.query.has('saved') %}
+        <div class="notice">บันทึกสิทธิ์ผู้ใช้งานเรียบร้อยแล้ว</div>
+    {% elseif app.request.query.has('deleted') %}
+        <div class="notice">ลบรายการสิทธิ์ผู้ใช้งานเรียบร้อยแล้ว</div>
+    {% elseif app.request.query.get('error') == 'last_admin' %}
+        <div class="notice danger" role="alert">ไม่สามารถปิดใช้งาน ปรับลดบทบาท หรือลบผู้ดูแลระบบ (admin) ที่ใช้งานอยู่คนสุดท้ายของระบบได้</div>
+    {% endif %}
 
     <section class="card">
         <div class="card-header">
             <div>
                 <h2 class="section-title"><span class="title-accent" aria-hidden="true"></span>เพิ่มหรือปรับปรุงสิทธิ์ผู้ใช้</h2>
-                <p class="card-subtitle">ระบุเลขประจำตัวประชาชนและขอบเขตหน่วยงานของผู้ใช้งาน</p>
+                <p class="card-subtitle">ระบุเลขประจำตัวประชาชน ชื่อแสดงผล และบทบาทของผู้ใช้งาน</p>
             </div>
         </div>
         <form method="post" action="{{ path('access_roles_save') }}" class="grid">
-            <input type="hidden" name="csrf" value="{{ csrf_token('disc2_form') }}">
+            <input type="hidden" name="csrf" value="{{ csrfToken }}">
             <div>
                 <label>เลขประจำตัวประชาชน <span class="required-mark">*</span></label>
                 <input name="personal_id" placeholder="13 หลัก หรือรหัสอ้างอิง" required>
@@ -31,22 +60,14 @@
                 <label>ชื่อแสดงผล</label>
                 <input name="display_name" placeholder="ชื่อ-นามสกุลผู้ใช้งาน">
             </div>
-            <div>
-                <label>Role</label>
-                <select name="access_role">
-                    <option value="executive">ผู้บริหารระดับสูง</option>
-                    <option value="unit_head">หัวหน้าหน่วยงาน</option>
-                    <option value="group_head">หัวหน้าฝ่าย/กลุ่มงาน</option>
-                    <option value="case_owner">นิติกรเจ้าของสำนวน</option>
+            <div class="wide">
+                <label for="assign-access-role">Role</label>
+                <select id="assign-access-role" name="access_role">
+                    {% for roleKey, roleLabel in roleLabels %}
+                        <option value="{{ roleKey }}">{{ roleLabel }}</option>
+                    {% endfor %}
                 </select>
-            </div>
-            <div>
-                <label>UnitLevel1</label>
-                <input name="unit_level1" placeholder="สำนัก / สำนักงานเขต">
-            </div>
-            <div>
-                <label>UnitLevel2/กลุ่มงาน</label>
-                <input name="unit_level2" placeholder="กอง / ฝ่าย / กลุ่มงาน">
+                <small class="field-help" id="role-additive-help">ผู้ใช้ทุกคนมีสิทธิ์สร้างและแก้ไขสำนวนของตนเอง (case_owner) บทบาทที่เลือกจะกำหนดสิทธิ์การดูข้อมูลเพิ่มเติมหรือการจัดการระบบ</small>
             </div>
             <div>
                 <label class="workflow-checkbox">
@@ -61,35 +82,254 @@
 
     <section class="card">
         <div class="card-header">
-            <h2 class="section-title"><span class="title-accent" aria-hidden="true"></span>รายชื่อผู้ได้รับสิทธิ์ในระบบ</h2>
+            <div>
+                <h2 class="section-title"><span class="title-accent" aria-hidden="true"></span>รายชื่อผู้ได้รับสิทธิ์ในระบบ</h2>
+                <p class="card-subtitle">ดูรายละเอียด แก้ไขบทบาท เปิด/ปิดการใช้งาน หรือลบสิทธิ์ได้โดยตรงในตาราง</p>
+            </div>
+            <span class="pill workflow-neutral tabular" id="roles-visible-count" data-total="{{ rows|length }}">ทั้งหมด {{ rows|length }} รายการ</span>
         </div>
+
+        {% if rows %}
+            <div class="card-soft roles-filter-wrap">
+                <div class="grid roles-filter-bar">
+                    <div>
+                        <label for="roles-filter-q">ค้นหาผู้ใช้</label>
+                        <input id="roles-filter-q" type="search" placeholder="ชื่อ, รหัสประจำตัว หรือบทบาท">
+                    </div>
+                    <div>
+                        <label for="roles-filter-role">กรองตาม Role</label>
+                        <select id="roles-filter-role">
+                            <option value="">ทุก Role</option>
+                            {% for roleKey, roleLabel in roleLabels %}
+                                <option value="{{ roleKey }}">{{ roleLabel }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div>
+                        <label for="roles-filter-status">สถานะ</label>
+                        <select id="roles-filter-status">
+                            <option value="">ทุกสถานะ</option>
+                            <option value="1">ใช้งาน</option>
+                            <option value="0">ปิด</option>
+                        </select>
+                    </div>
+                    <div class="actions roles-filter-actions">
+                        <button type="button" class="btn gray" id="roles-filter-clear" hidden>ล้างตัวกรอง</button>
+                    </div>
+                </div>
+            </div>
+        {% endif %}
+
         <div class="table-wrap">
-            <table>
+            <table id="roles-table">
                 <thead>
                     <tr>
                         <th>ชื่อ / รหัสประจำตัว</th>
                         <th>Role</th>
-                        <th>UnitLevel1</th>
-                        <th>กลุ่มงาน</th>
                         <th>สถานะ</th>
+                        <th>แก้ไขล่าสุด</th>
+                        <th class="right">จัดการ</th>
                     </tr>
                 </thead>
                 <tbody>
                     {% for r in rows %}
-                        <tr>
+                        {% set rowKey = loop.index %}
+                        {% set isEditing = editingId != '' and editingId == r.bma_personal_id %}
+                        {% set roleLabel = roleLabels[r.access_role] ?? r.access_role %}
+                        {% set targetName = r.display_name ?: r.bma_personal_id %}
+                        {% set isLastActiveAdmin = r.access_role == 'admin' and r.active and (activeAdminCount ?? 0) <= 1 %}
+                        <tr
+                            data-role-row="{{ rowKey }}"
+                            data-personal-id="{{ r.bma_personal_id }}"
+                            data-role="{{ r.access_role }}"
+                            data-active="{{ r.active ? '1' : '0' }}"
+                            data-search="{{ (r.display_name ~ ' ' ~ r.bma_personal_id ~ ' ' ~ roleLabel ~ ' ' ~ r.access_role)|lower }}"
+                            {{ isEditing ? 'hidden' : '' }}
+                        >
                             <td>
                                 <strong>{{ r.display_name ?: 'ไม่ระบุชื่อ' }}</strong>
                                 <div class="muted tabular">{{ r.bma_personal_id }}</div>
                             </td>
-                            <td><span class="pill workflow-stage">{{ r.access_role }}</span></td>
-                            <td>{{ r.unit_level1 ?: '–' }}</td>
-                            <td>{{ r.unit_level2 ?: '–' }}</td>
+                            <td>
+                                <span class="pill workflow-stage" title="{{ r.access_role }}">{{ roleLabel }}</span>
+                                <div class="muted role-code-hint">{{ r.access_role }}</div>
+                            </td>
                             <td>
                                 <span class="pill {{ r.active ? 'workflow-clear' : 'workflow-neutral' }}">{{ r.active ? 'ใช้งาน' : 'ปิด' }}</span>
                             </td>
+                            <td class="role-last-modified">
+                                <div class="tabular">{{ r.last_modified_display ?: '–' }}</div>
+                                {% if r.last_modified_actor %}
+                                    <div class="muted role-audit-actor">โดย {{ r.last_modified_actor }}</div>
+                                {% else %}
+                                    <div class="muted role-audit-actor">ยังไม่มีบันทึกผู้ดำเนินการ</div>
+                                {% endif %}
+                            </td>
+                            <td class="right">
+                                <div class="role-row-actions">
+                                    <button
+                                        type="button"
+                                        class="icon-action-btn"
+                                        data-role-view="{{ rowKey }}"
+                                        title="ดูรายละเอียดสิทธิ์"
+                                        aria-label="ดูรายละเอียดสิทธิ์ของ {{ targetName }}"
+                                    >
+                                        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/>
+                                            <circle cx="12" cy="12" r="3"/>
+                                        </svg>
+                                    </button>
+                                    <a
+                                        class="icon-action-btn"
+                                        href="{{ path('access_roles', {edit: r.bma_personal_id}) }}"
+                                        data-role-edit="{{ rowKey }}"
+                                        title="แก้ไขสิทธิ์"
+                                        aria-label="แก้ไขสิทธิ์ของ {{ targetName }}"
+                                    >
+                                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            <path d="M12 20h9"/>
+                                            <path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"/>
+                                        </svg>
+                                    </a>
+                                    <form method="post" action="{{ path('access_roles_save') }}" class="inline-action-form" data-role-toggle-form>
+                                        <input type="hidden" name="csrf" value="{{ csrfToken }}">
+                                        <input type="hidden" name="action" value="toggle_active">
+                                        <input type="hidden" name="personal_id" value="{{ r.bma_personal_id }}">
+                                        <input type="hidden" name="display_name" value="{{ r.display_name }}">
+                                        <input type="hidden" name="access_role" value="{{ r.access_role }}">
+                                        {% if not r.active %}
+                                            <input type="hidden" name="active" value="1">
+                                        {% endif %}
+                                        <button
+                                            type="submit"
+                                            class="icon-action-btn {{ r.active ? 'tone-warn' : 'tone-success' }}"
+                                            title="{{ isLastActiveAdmin ? 'ไม่สามารถปิดใช้งานผู้ดูแลระบบคนสุดท้ายได้' : (r.active ? 'ปิดใช้งานสิทธิ์นี้' : 'เปิดใช้งานสิทธิ์นี้') }}"
+                                            aria-label="{{ isLastActiveAdmin ? 'ไม่สามารถปิดใช้งานผู้ดูแลระบบคนสุดท้าย ' ~ targetName : ((r.active ? 'ปิดใช้งานสิทธิ์ของ ' : 'เปิดใช้งานสิทธิ์ของ ') ~ targetName) }}"
+                                            {{ isLastActiveAdmin ? 'disabled' : '' }}
+                                        >
+                                            {% if r.active %}
+                                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                    <path d="M18.36 6.64a9 9 0 1 1-12.73 0"/>
+                                                    <line x1="12" y1="2" x2="12" y2="12"/>
+                                                </svg>
+                                            {% else %}
+                                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                    <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
+                                                    <polyline points="22 4 12 14.01 9 11.01"/>
+                                                </svg>
+                                            {% endif %}
+                                        </button>
+                                    </form>
+                                    <form
+                                        method="post"
+                                        action="{{ path('access_roles_save') }}"
+                                        class="inline-action-form"
+                                        data-role-delete-form
+                                        data-confirm-message="ยืนยันการลบสิทธิ์ของ {{ targetName }} ({{ r.bma_personal_id }}) หรือไม่?"
+                                    >
+                                        <input type="hidden" name="csrf" value="{{ csrfToken }}">
+                                        <input type="hidden" name="action" value="delete">
+                                        <input type="hidden" name="personal_id" value="{{ r.bma_personal_id }}">
+                                        <button
+                                            type="submit"
+                                            class="icon-action-btn tone-danger"
+                                            title="{{ isLastActiveAdmin ? 'ไม่สามารถลบผู้ดูแลระบบคนสุดท้ายได้' : 'ลบสิทธิ์ผู้ใช้นี้' }}"
+                                            aria-label="{{ isLastActiveAdmin ? 'ไม่สามารถลบผู้ดูแลระบบคนสุดท้าย ' ~ targetName : ('ลบสิทธิ์ของ ' ~ targetName) }}"
+                                            {{ isLastActiveAdmin ? 'disabled' : '' }}
+                                        >
+                                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                <polyline points="3 6 5 6 21 6"/>
+                                                <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
+                                                <line x1="10" y1="11" x2="10" y2="17"/>
+                                                <line x1="14" y1="11" x2="14" y2="17"/>
+                                            </svg>
+                                        </button>
+                                    </form>
+                                </div>
+                            </td>
+                        </tr>
+                        <tr class="role-edit-row" data-role-edit-row="{{ rowKey }}" {{ isEditing ? '' : 'hidden' }}>
+                            <td>
+                                <form id="role-edit-form-{{ rowKey }}" method="post" action="{{ path('access_roles_save') }}" class="role-edit-hidden-form">
+                                    <input type="hidden" name="csrf" value="{{ csrfToken }}">
+                                    <input type="hidden" name="personal_id" value="{{ r.bma_personal_id }}">
+                                </form>
+                                <input
+                                    class="table-inline-input"
+                                    name="display_name"
+                                    value="{{ r.display_name }}"
+                                    placeholder="ชื่อ-นามสกุลผู้ใช้งาน"
+                                    aria-label="ชื่อแสดงผลของ {{ r.bma_personal_id }}"
+                                    form="role-edit-form-{{ rowKey }}"
+                                >
+                                <div class="muted tabular role-code-hint">รหัส: {{ r.bma_personal_id }}</div>
+                            </td>
+                            <td>
+                                <select
+                                    class="table-inline-input"
+                                    name="access_role"
+                                    aria-label="Role ของ {{ r.bma_personal_id }}"
+                                    form="role-edit-form-{{ rowKey }}"
+                                >
+                                    {% for roleKey, roleOptionLabel in roleLabels %}
+                                        <option value="{{ roleKey }}" {{ r.access_role == roleKey ? 'selected' : '' }}>{{ roleOptionLabel }}</option>
+                                    {% endfor %}
+                                </select>
+                            </td>
+                            <td>
+                                <label class="workflow-checkbox role-inline-active">
+                                    <input
+                                        type="checkbox"
+                                        name="active"
+                                        value="1"
+                                        {{ r.active ? 'checked' : '' }}
+                                        form="role-edit-form-{{ rowKey }}"
+                                    >
+                                    <span>ใช้งาน</span>
+                                </label>
+                            </td>
+                            <td class="role-last-modified">
+                                <div class="tabular">{{ r.last_modified_display ?: '–' }}</div>
+                                {% if r.last_modified_actor %}
+                                    <div class="muted role-audit-actor">โดย {{ r.last_modified_actor }}</div>
+                                {% else %}
+                                    <div class="muted role-audit-actor">ยังไม่มีบันทึกผู้ดำเนินการ</div>
+                                {% endif %}
+                            </td>
+                            <td class="right">
+                                <div class="role-row-actions">
+                                    <button
+                                        type="submit"
+                                        class="icon-action-btn tone-save"
+                                        form="role-edit-form-{{ rowKey }}"
+                                        title="บันทึกสิทธิ์"
+                                        aria-label="บันทึกสิทธิ์ของ {{ targetName }}"
+                                    >
+                                        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            <polyline points="20 6 9 17 4 12"/>
+                                        </svg>
+                                    </button>
+                                    <a
+                                        class="icon-action-btn tone-neutral"
+                                        href="{{ path('access_roles') }}"
+                                        data-role-cancel="{{ rowKey }}"
+                                        title="ยกเลิกการแก้ไข"
+                                        aria-label="ยกเลิกการแก้ไขของ {{ targetName }}"
+                                    >
+                                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            <line x1="18" y1="6" x2="6" y2="18"/>
+                                            <line x1="6" y1="6" x2="18" y2="18"/>
+                                        </svg>
+                                    </a>
+                                </div>
+                            </td>
                         </tr>
                     {% endfor %}
-                    {% if not rows %}
+                    {% if rows %}
+                        <tr id="roles-filter-empty" hidden>
+                            <td colspan="5" class="muted" style="text-align:center;padding:24px 16px">ไม่พบรายชื่อผู้ได้รับสิทธิ์ที่ตรงกับเงื่อนไขการค้นหา</td>
+                        </tr>
+                    {% else %}
                         <tr>
                             <td colspan="5" class="muted" style="text-align:center;padding:24px 16px">ยังไม่มีรายการกำหนดสิทธิ์ผู้ใช้</td>
                         </tr>
@@ -98,4 +338,138 @@
             </table>
         </div>
     </section>
+
+    <section class="card" id="role-audit-logs-card" aria-labelledby="role-audit-logs-title">
+        <div class="card-header">
+            <div>
+                <h2 id="role-audit-logs-title" class="section-title"><span class="title-accent" aria-hidden="true"></span>ประวัติการกำหนดสิทธิ์</h2>
+                <p class="card-subtitle">บันทึกประวัติการเพิ่ม แก้ไข เปิด/ปิดการใช้งาน และลบสิทธิ์ผู้ใช้งาน (อ่านอย่างเดียว ไม่สามารถแก้ไขหรือลบได้)</p>
+            </div>
+            <div class="hero-actions">
+                <span class="pill readonly">อ่านอย่างเดียว</span>
+                <span class="pill workflow-neutral tabular">{{ auditLogs|length }} รายการ</span>
+            </div>
+        </div>
+        <div class="table-wrap">
+            <table id="role-audit-logs-table">
+                <thead>
+                    <tr>
+                        <th>วันเวลา</th>
+                        <th>ผู้ดำเนินการ</th>
+                        <th>ผู้ถูกปรับสิทธิ์</th>
+                        <th>การกระทำ</th>
+                        <th>รายละเอียดการเปลี่ยนแปลง</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for log in auditLogs %}
+                        <tr data-audit-action="{{ log.action }}">
+                            <td class="tabular" style="white-space:nowrap">{{ log.created_display }}</td>
+                            <td>
+                                <strong>{{ log.actor_name ?: 'ไม่ระบุผู้ดำเนินการ' }}</strong>
+                                <div class="muted tabular role-audit-actor">{{ log.actor_citizen_id }}</div>
+                            </td>
+                            <td>
+                                <strong>{{ log.target_display_name ?: 'ไม่ระบุชื่อ' }}</strong>
+                                <div class="muted tabular role-audit-actor">{{ log.target_citizen_id }}</div>
+                            </td>
+                            <td>
+                                <span class="pill {{ log.action_tone }}">{{ log.action_label }}</span>
+                                <div class="muted role-code-hint">{{ log.action }}</div>
+                            </td>
+                            <td>
+                                <div class="role-audit-changes">
+                                    {% for line in log.changes %}
+                                        <div class="role-audit-change-line">{{ line }}</div>
+                                    {% else %}
+                                        <span class="muted">–</span>
+                                    {% endfor %}
+                                </div>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                    {% if not auditLogs %}
+                        <tr>
+                            <td colspan="5" class="muted" style="text-align:center;padding:24px 16px">ยังไม่มีประวัติการกำหนดสิทธิ์ในระบบ</td>
+                        </tr>
+                    {% endif %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    <div
+        id="role-viewer-modal"
+        class="modal-backdrop"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="role-viewer-modal-title"
+        data-role-details="{{ roleDetailsList|json_encode|e('html_attr') }}"
+        hidden
+    >
+        <div class="modal-dialog modal-dialog-compact" role="document">
+            <div class="modal-header">
+                <div>
+                    <h2 id="role-viewer-modal-title" class="section-title" style="margin:0">
+                        <span class="title-accent" aria-hidden="true"></span>
+                        รายละเอียดสิทธิ์ผู้ใช้งาน
+                    </h2>
+                    <div class="muted" style="font-size:12.5px;margin-top:3px">ข้อมูลบทบาทและขอบเขตการเข้าถึงระบบสำนวนวินัย</div>
+                </div>
+                <div style="display:flex;align-items:center;gap:10px">
+                    <span id="rv-status-pill" class="pill workflow-clear">ใช้งาน</span>
+                    <button type="button" class="modal-close-btn" data-close-role-modal aria-label="ปิดหน้าต่าง">×</button>
+                </div>
+            </div>
+            <div class="modal-body">
+                <section class="modal-section">
+                    <h3 class="modal-section-title">ข้อมูลผู้ใช้งาน</h3>
+                    <dl class="meta-grid">
+                        <div class="meta-item">
+                            <dt>ชื่อแสดงผล</dt>
+                            <dd id="rv-display-name">-</dd>
+                        </div>
+                        <div class="meta-item">
+                            <dt>เลขประจำตัวประชาชน / รหัสอ้างอิง</dt>
+                            <dd id="rv-personal-id" class="tabular">-</dd>
+                        </div>
+                    </dl>
+                </section>
+
+                <section class="modal-section" style="margin-bottom:0">
+                    <h3 class="modal-section-title">บทบาทและขอบเขตการเข้าถึง</h3>
+                    <dl class="meta-grid">
+                        <div class="meta-item">
+                            <dt>Role (บทบาท)</dt>
+                            <dd>
+                                <span id="rv-role-label" class="pill workflow-stage">-</span>
+                                <span id="rv-role-code" class="muted role-code-hint" style="margin-left:6px"></span>
+                            </dd>
+                        </div>
+                        <div class="meta-item">
+                            <dt>แก้ไขล่าสุด</dt>
+                            <dd>
+                                <div id="rv-updated-at" class="tabular">-</div>
+                                <div id="rv-updated-by" class="muted role-audit-actor"></div>
+                            </dd>
+                        </div>
+                        <div class="meta-item" style="grid-column:1 / -1">
+                            <dt>ขอบเขตสิทธิ์การใช้งาน</dt>
+                            <dd id="rv-role-description">-</dd>
+                        </div>
+                        <div class="meta-item" style="grid-column:1 / -1">
+                            <dt>ขอบเขตหน่วยงาน (UnitLevel1–3)</dt>
+                            <dd class="muted">ดึงจาก Auth Session อัตโนมัติเมื่อผู้ใช้งานเข้าสู่ระบบ</dd>
+                        </div>
+                    </dl>
+                </section>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn secondary" id="rv-edit-btn">แก้ไขสิทธิ์</button>
+                <button type="button" class="btn gray" data-close-role-modal>ปิดหน้าต่าง</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="{{ asset('assets/workflow.js') }}?v=roles-manage" defer></script>
 {% endblock %}

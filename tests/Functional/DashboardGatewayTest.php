@@ -15,6 +15,7 @@ final class DashboardGatewayTest extends WriteTestCase
 {
     public function testLiveAdapterPostsOnlyAggregateStatisticsAndHandlesGatewayFailure(): void
     {
+        $this->db->exec("UPDATE cases SET submitted_by_id='1' WHERE id=1");
         $this->login('demo-admin');
         $day = new DateTimeImmutable('today', new DateTimeZone('Asia/Bangkok'));
         $due = $day->modify('-1 day')->format('Y-m-d');

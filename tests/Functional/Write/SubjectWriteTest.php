@@ -32,7 +32,11 @@ final class SubjectWriteTest extends WriteTestCase
     {
         $this->login('demo-owner');
         $this->save([2=>['first'=>'New','last'=>'Person','national_id'=>'000-0000-000000','status'=>'new'],3=>['first'=>' ']]);
+        // Admin cannot edit another user's case (403)
         $this->login('demo-admin');
+        $this->save([['id'=>3,'first'=>' Changed ','last'=>'Family','national_id'=>'','status'=>'other']], 403);
+        // When admin is the creator of the case, admin can edit subject identity fields
+        $this->db->exec("UPDATE cases SET submitted_by_id='1' WHERE id=1");
         $this->save([['id'=>3,'first'=>' Changed ','last'=>'Family','national_id'=>'','status'=>'other']]);
         self::assertSame([3,'REF-1-3','Changed','Family','0000000000000'], array_values($this->rows('SELECT sequence_no,reference_code,first_name_th,last_name_th,national_id FROM uat_subjects WHERE id=3')[0]));
         self::assertSame(['new','other'], array_column($this->rows('SELECT status_name FROM uat_subject_status_history WHERE subject_id=3 ORDER BY id'),'status_name'));
@@ -49,6 +53,7 @@ final class SubjectWriteTest extends WriteTestCase
     #[DataProvider('partialAdminEdits')]
     public function testPartialAdminEditPreservesEachOmittedField(array $edit, array $expected): void
     {
+        $this->db->exec("UPDATE cases SET submitted_by_id='1' WHERE id=1");
         $this->login('demo-admin');
         $this->db->exec("UPDATE uat_subjects SET title_th='Title',first_name_th='First',last_name_th='Last',position_name='Position',
             national_id='0000000000000',employment_type='Staff' WHERE id=1");

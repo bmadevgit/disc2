@@ -127,26 +127,28 @@ final class RepositoryTest extends SyntheticDatabaseTestCase
         self::assertSame('DEMO-001', $case['เลขที่สำนวน']);
         self::assertSame([$id], array_column($cases->visibleTo($group), 'id'));
         self::assertTrue($scope->canWrite($cases->access($id)));
+        self::assertFalse($group->canWrite($cases->access($id)));
         self::assertSame(['REF-DEMO-1','REF-DEMO-2'], array_column((new SubjectRepository($db))->activeForCase($id), 'reference_code'));
         self::assertNull($users->byUsername("' OR 1=1 --"));
-        $db->exec('UPDATE uat_case_owners SET ended_at=CURRENT_TIMESTAMP');
-        self::assertSame([], $cases->visibleTo($scope));
-        self::assertFalse($scope->canWrite($cases->access($id)));
+
+        // Different creator cannot see or edit DEMO-001 as case_owner
+        $stranger = CaseScope::forActor('999', assignment: new AccessAssignment('999', AccessRole::CaseOwner));
+        self::assertSame([], $cases->visibleTo($stranger));
+        self::assertFalse($stranger->canWrite($cases->access($id)));
         self::assertSame([], $cases->visibleTo(CaseScope::forActor(null)));
 
         $withoutMeta = $cases->create('legacy', '', $owner, 'synthetic');
-        $emptyGroup = CaseScope::forActor($reader, assignment: new AccessAssignment(
-            $reader, AccessRole::GroupHead, '', ''
-        ));
+        $emptyGroup = CaseScope::forActor($reader, assignment: new AccessAssignment($reader, AccessRole::GroupHead));
         self::assertFalse($emptyGroup->canRead($cases->access($withoutMeta)));
         self::assertSame([], $cases->visibleTo($emptyGroup));
 
+        // Additive view scope counts: executive sees all, agency_head sees unit_level1, division_head sees unit_level2
         self::assertSame(['total'=>2, 'closed'=>0, 'discipline'=>0, 'subjects'=>2],
-            $cases->dashboardCounts(CaseScope::forActor('admin', true)));
-        $head = CaseScope::forActor($reader, assignment: new AccessAssignment(
-            $reader, AccessRole::UnitHead, $scope->unit, ''
-        ));
-        self::assertSame(['total'=>1, 'closed'=>0, 'discipline'=>0, 'subjects'=>2], $cases->dashboardCounts($head));
+            $cases->dashboardCounts(CaseScope::forActor('exec', assignment: new AccessAssignment('exec', AccessRole::Executive))));
+        $agencyHead = CaseScope::forActor($reader, assignment: new AccessAssignment($reader, AccessRole::AgencyHead), sessionUnit: $scope->unit);
+        self::assertSame(['total'=>1, 'closed'=>0, 'discipline'=>0, 'subjects'=>2], $cases->dashboardCounts($agencyHead));
+        $divisionHead = CaseScope::forActor($reader, assignment: new AccessAssignment($reader, AccessRole::DivisionHead), sessionUnitLevel2: 'ส่วนตัวอย่าง');
+        self::assertSame(['total'=>1, 'closed'=>0, 'discipline'=>0, 'subjects'=>2], $cases->dashboardCounts($divisionHead));
 
         $tx = new TransactionManager($db);
         $audit = new AuditRepository($db);
