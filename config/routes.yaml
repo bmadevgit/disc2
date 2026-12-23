@@ -38,6 +38,12 @@ inquiry_index: { path: /inquiries, controller: App\Controller\WorkflowStageContr
 inquiry_create: { path: /inquiries/new, controller: App\Controller\WorkflowStageController::createInquiry, methods: [GET] }
 csc_tracking: { path: /csc/tracking, controller: App\Controller\WorkflowStageController::cscTracking, methods: [GET] }
 csc_penalties: { path: /csc/penalties, controller: App\Controller\WorkflowStageController::cscPenalties, methods: [GET] }
+csc_penalty_order_modal:
+    path: /csc/penalties/{id}/order-modal
+    controller: App\Controller\WorkflowStageController::penaltyOrderModal
+    methods: [GET]
+    requirements:
+        id: '\d+'
 appeals_index: { path: /appeals, controller: App\Controller\WorkflowStageController::appeals, methods: [GET] }
 case_detail: { path: /case.php, controller: App\Controller\CaseViewController, methods: [GET] }
 case_detail_clean: { path: /case, controller: App\Controller\CaseViewController, methods: [GET] }

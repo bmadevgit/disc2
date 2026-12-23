@@ -15,6 +15,7 @@ if (preg_match('~^/assets/(?:login\.(?:css|js)|uat\.css|workflow\.js|flatpickr-4
 $allowedMultiSegment = ['/cases/new', '/investigations/new', '/investigations/save', '/inquiries/new', '/csc/tracking', '/csc/penalties'];
 $isAllowedPath = in_array($path, $allowedMultiSegment, true)
     || preg_match('~^/investigations/[1-9][0-9]*$~D', $path) === 1
+    || preg_match('~^/csc/penalties/[1-9][0-9]*/order-modal$~D', $path) === 1
     || preg_match('~^/(?:[a-z][a-z0-9_-]*(?:\.php)?)?$~D', $path) === 1;
 if (!$isAllowedPath) {
     http_response_code(404);

@@ -77,10 +77,17 @@
                             </td>
                             <td class="right">
                                 <div class="actions" style="justify-content:flex-end;margin-top:0">
-                                    <a class="btn small secondary" href="{{ path('case_detail', {id: r.case_id, page: 4}) }}">จัดการคำสั่ง</a>
-                                    {% if r.order_number %}
-                                        <button type="button" class="btn small gray" disabled title="5.1 บันทึกผลอุทธรณ์และคดีปกครอง ปิดการใช้งานชั่วคราว">บันทึกอุทธรณ์ (ปิดใช้งาน)</button>
-                                    {% endif %}
+                                    <button
+                                        type="button"
+                                        class="btn small secondary"
+                                        data-open-penalty-modal
+                                        data-case-id="{{ r.case_id }}"
+                                        data-page="4"
+                                        data-url="{{ path('case_detail', {id: r.case_id, page: 4}) }}"
+                                        data-modal-url="{{ path('csc_penalty_order_modal', {id: r.case_id}) }}"
+                                        data-case-number="{{ r.case_number }}"
+                                        data-case-unit="{{ r.unit }}"
+                                    >จัดการคำสั่ง</button>
                                 </div>
                             </td>
                         </tr>
@@ -94,4 +101,39 @@
             </table>
         </div>
     </section>
+
+    <dialog id="penalty-order-modal" class="penalty-modal" aria-labelledby="penalty-modal-title">
+        <div class="penalty-modal-shell" role="document">
+            <div class="modal-header penalty-modal-header">
+                <div class="penalty-modal-heading">
+                    <h2 id="penalty-modal-title" class="section-title" style="margin:0">
+                        <span class="title-accent" aria-hidden="true"></span>
+                        คำสั่งและรายงาน ก.ก.
+                    </h2>
+                    <div class="penalty-modal-meta">
+                        <span id="penalty-modal-case-badge" class="pill workflow-neutral tabular"></span>
+                        <span id="penalty-modal-access-badge" class="pill readonly" hidden>อ่านอย่างเดียว</span>
+                    </div>
+                </div>
+                <div class="penalty-modal-header-actions">
+                    <a id="penalty-modal-full-link" class="btn small gray" href="#" target="_self">เปิดหน้าสำนวนเต็ม</a>
+                    <button type="button" class="modal-close-btn" data-close-penalty-modal aria-label="ปิดหน้าต่าง">×</button>
+                </div>
+            </div>
+
+            <div id="penalty-modal-body" class="modal-body" aria-live="polite">
+                <div class="penalty-modal-loading">
+                    <span class="penalty-spinner" aria-hidden="true"></span>
+                    <span>กำลังโหลดข้อมูลคำสั่งและรายงาน ก.ก. ...</span>
+                </div>
+            </div>
+
+            <div class="modal-footer penalty-modal-footer">
+                <button type="button" class="btn gray" data-close-penalty-modal>ปิด</button>
+                <button type="button" class="btn green" id="penalty-modal-save-btn" hidden>บันทึก</button>
+            </div>
+        </div>
+    </dialog>
+
+    <script src="{{ asset('assets/workflow.js') }}?v=penalty-modal-v1" defer></script>
 {% endblock %}

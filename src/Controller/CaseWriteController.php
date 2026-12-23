@@ -8,7 +8,7 @@ use App\Application\Command\{CreateCase, WriteFailure};
 use App\Form\WriteForm;
 use App\Security\{CaseVoter, User};
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
-use Symfony\Component\HttpFoundation\{Request, Response};
+use Symfony\Component\HttpFoundation\{JsonResponse, Request, Response};
 use Symfony\Component\Security\Http\Attribute\CurrentUser;
 
 final class CaseWriteController extends AbstractController
@@ -20,6 +20,10 @@ final class CaseWriteController extends AbstractController
         }
         $input = $request->request->all();
         $action = $input['action'] ?? '';
+        $wantsJson = $action === 'save_decision' && (
+            $request->isXmlHttpRequest()
+            || str_contains((string)$request->headers->get('Accept', ''), 'application/json')
+        );
         try {
             if ($action === 'create_case') {
                 $this->denyAccessUnlessGranted(CaseVoter::CREATE);
@@ -31,14 +35,24 @@ final class CaseWriteController extends AbstractController
             }
             $id = CaseVoter::caseId($input['case_id'] ?? null);
             if ($id === null) {
-                return new Response('ไม่พบสำนวน', 404);
+                return $wantsJson
+                    ? new JsonResponse(['ok' => false, 'message' => 'ไม่พบสำนวน'], 404)
+                    : new Response('ไม่พบสำนวน', 404);
             }
             $this->denyAccessUnlessGranted(CaseVoter::WRITE, $id);
             if ($action === 'save_page1') {
                 return $subjects->savePageOne($user, $id, $input);
             }
-            return $workflow->save($user, $id, $input);
+            $response = $workflow->save($user, $id, $input);
+            if ($wantsJson) {
+                return new JsonResponse(['ok' => true, 'message' => 'บันทึกคำสั่งและรายงาน ก.ก. เรียบร้อยแล้ว']);
+            }
+            return $response;
         } catch (WriteFailure $error) {
+            if ($wantsJson) {
+                $status = (int)$error->getCode() ?: 422;
+                return new JsonResponse(['ok' => false, 'message' => $error->getMessage()], $status);
+            }
             return WriteErrorResponse::from($error);
         }
     }

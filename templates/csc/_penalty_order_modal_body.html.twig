@@ -1,0 +1,143 @@
+{# Partial rendered inside #penalty-order-modal via GET /csc/penalties/{id}/order-modal #}
+<div class="penalty-modal-feedback notice" data-penalty-modal-status role="status" hidden></div>
+
+{% if not subjects %}
+    <div class="notice warn">ข้อมูลเดิมยังไม่มีผู้ถูกกล่าวหารายบุคคล กรุณาเพิ่มในหน้า 1 ก่อนดำเนินขั้นตอนถัดไป</div>
+{% endif %}
+
+<details class="panel-details penalty-guide-details">
+    <summary>คำแนะนำการบันทึกผลรายบุคคล (5 ข้อ)</summary>
+    <ol class="penalty-guide-list">
+        <li>ระบบแสดงผู้ถูกกล่าวหาแต่ละรายตามประเภทการสอบสวนที่เลือกไว้ในขั้นตอน 3 เท่านั้น บุคคลหนึ่งจึงควรมีแบบบันทึกเพียงชุดเดียว</li>
+        <li>กรอกวันที่รายงาน ก.ก. และผลที่ผู้บังคับบัญชาพิจารณาหรือสั่งลงโทษให้ตรงตามหนังสือหรือคำสั่งจริง</li>
+        <li>กรณีสอบสวนวินัยอย่างร้ายแรง ต้องกรอกวันที่มีมติ ก.ก. และสาระสำคัญของมติ ก.ก. ก่อนบันทึกเลขที่คำสั่ง</li>
+        <li>เลขที่คำสั่งและวันที่คำสั่งให้กรอกเมื่อมีคำสั่งแล้ว ส่วน “เรื่องเสร็จเมื่อวันที่” ให้ใช้วันที่ดำเนินการในสำนวนเสร็จสิ้นครบถ้วน</li>
+        <li>ปุ่มบันทึกในแต่ละกรอบจะบันทึกเฉพาะบุคคลที่ระบุบนหัวกรอบ หากมีผู้ถูกกล่าวหาหลายราย ให้ตรวจและบันทึกทีละราย</li>
+    </ol>
+</details>
+
+{% if not decisionRows %}
+    <div class="notice warn" style="margin-top:14px">
+        ยังไม่มีผู้ถูกกล่าวหาที่เข้าสู่ชั้นสอบสวน หรือยังไม่ได้เลือกประเภทการสอบสวนในขั้นตอน 3
+        <a href="{{ path('case_detail', {id: id, page: 3}) }}">ไปยังขั้นตอน 3</a>
+    </div>
+{% endif %}
+
+{% for row in decisionRows %}
+    {% set isSerious = row.track_type == 'discipline_serious' %}
+    {% set personLabel = row.label %}
+    {% set savedDecision = row.commander_decision ?? '' %}
+    {% set employee = (row.employment_type ?? '') == 'ลูกจ้าง' %}
+    {% set decisionChoices = ['ยุติเรื่อง','ไม่อาจดำเนินการทางวินัย','งดโทษ','ภาคทัณฑ์', employee ? 'ตัดค่าจ้าง' : 'ตัดเงินเดือน', employee ? 'ลดขั้นค่าจ้าง' : 'ลดเงินเดือน','ปลดออก','ไล่ออก'] %}
+
+    <article class="subject decision-card penalty-suspect-card {{ isSerious ? 'serious' : 'nonserious' }}">
+        <div class="penalty-suspect-head">
+            <h3 class="penalty-suspect-title">
+                <span>ผู้ถูกกล่าวหา: {{ personLabel }}</span>
+                <span class="decision-type">{{ isSerious ? 'วินัยอย่างร้ายแรง' : 'วินัยอย่างไม่ร้ายแรง' }}</span>
+            </h3>
+            <a class="btn small secondary" href="{{ path('subject_detail', {case_id: id, subject_id: row.form_subject_id}) }}">ดูรายละเอียดรายบุคคล</a>
+        </div>
+
+        {% if edit %}
+            <form method="post" action="{{ path('case_save') }}" class="grid decision-form" data-penalty-decision-form data-subject-label="{{ personLabel }}" novalidate>
+                <input type="hidden" name="csrf" value="{{ csrf_token('disc2_form') }}">
+                <input type="hidden" name="action" value="save_decision">
+                <input type="hidden" name="case_id" value="{{ id }}">
+                <input type="hidden" name="subject_id" value="{{ row.form_subject_id }}">
+                <input type="hidden" name="track_id" value="{{ row.current_track_id }}">
+
+                <div class="notice danger wide" data-penalty-form-error role="alert" hidden></div>
+
+                <div>
+                    <label>รายงาน ก.ก. เมื่อวันที่</label>
+                    <input type="date" name="report_kk_date" value="{{ row.report_kk_date ?? '' }}">
+                    <small class="field-help">วันที่ส่งหรือรายงานเรื่องต่อ ก.ก. ตามหลักฐานในสำนวน</small>
+                </div>
+
+                {% if isSerious %}
+                    <div>
+                        <label>วันที่มีมติ ก.ก. <span class="required-mark">*</span></label>
+                        <input type="date" name="kk_resolution_date" value="{{ row.kk_resolution_date ?? '' }}">
+                        <small class="field-help">วันที่ ก.ก. มีมติเกี่ยวกับผลการสอบสวนหรือการลงโทษ</small>
+                    </div>
+                    <div class="wide">
+                        <label>มติ ก.ก. <span class="required-mark">*</span></label>
+                        <textarea name="kk_resolution" rows="2" placeholder="สรุปสาระสำคัญของมติ ก.ก. ให้ครบถ้วน">{{ row.kk_resolution ?? '' }}</textarea>
+                        <small class="field-help">ต้องบันทึกมติ ก.ก. ก่อนหรือพร้อมกับการบันทึกคำสั่งในกรณีร้ายแรง</small>
+                    </div>
+                {% endif %}
+
+                <div>
+                    <label>ผู้บังคับบัญชาพิจารณา/สั่งลงโทษ <span class="required-mark">*</span></label>
+                    <select name="commander_decision" required>
+                        <option value="">-- เลือกผลการพิจารณา --</option>
+                        {% if savedDecision != '' and savedDecision not in decisionChoices %}
+                            <option value="{{ savedDecision }}" selected>{{ savedDecision }}</option>
+                        {% endif %}
+                        {% for value in decisionChoices %}
+                            <option value="{{ value }}" {{ savedDecision == value ? 'selected' : '' }}>{{ value }}</option>
+                        {% endfor %}
+                    </select>
+                    <small class="field-help">เลือกผลสุดท้ายตามคำสั่งของผู้บังคับบัญชา</small>
+                </div>
+
+                <div>
+                    <label>เลขที่คำสั่ง</label>
+                    <input name="order_number" value="{{ row.order_number ?? '' }}" placeholder="เช่น กท 0401/123">
+                    <small class="field-help">กรอกเลขที่คำสั่งเต็มตามเอกสาร ไม่ควรกรอกเฉพาะเลขลำดับ</small>
+                </div>
+
+                <div>
+                    <label>วันที่คำสั่ง</label>
+                    <input type="date" name="order_date" value="{{ row.order_date ?? '' }}">
+                    <small class="field-help">วันที่ออกคำสั่งของผู้มีอำนาจ</small>
+                </div>
+
+                <div>
+                    <label>เรื่องเสร็จเมื่อวันที่</label>
+                    <input type="date" name="finished_date" value="{{ row.finished_date ?? '' }}">
+                    <small class="field-help">วันที่ดำเนินการตามขั้นตอนและจัดเก็บสำนวนเสร็จเรียบร้อย</small>
+                </div>
+
+                <div class="actions wide">
+                    <button type="submit" class="btn green" data-penalty-card-save>บันทึกผลของ {{ personLabel }}</button>
+                    <span class="save-help">ข้อมูลในกรอบนี้บันทึกแยกจากผู้ถูกกล่าวหารายอื่น</span>
+                </div>
+            </form>
+        {% else %}
+            <dl class="meta-grid penalty-readonly-grid">
+                <div class="meta-item">
+                    <dt>ผลการพิจารณา / คำสั่งลงโทษ</dt>
+                    <dd>{{ savedDecision ?: 'ยังไม่บันทึก' }}</dd>
+                </div>
+                <div class="meta-item">
+                    <dt>เลขที่คำสั่ง</dt>
+                    <dd class="tabular">{{ (row.order_number ?? '') ?: 'ยังไม่บันทึก' }}</dd>
+                </div>
+                <div class="meta-item">
+                    <dt>วันที่คำสั่ง</dt>
+                    <dd class="tabular">{{ (row.order_date ?? '') ?: 'ยังไม่บันทึก' }}</dd>
+                </div>
+                <div class="meta-item">
+                    <dt>รายงาน ก.ก. เมื่อวันที่</dt>
+                    <dd class="tabular">{{ (row.report_kk_date ?? '') ?: 'ยังไม่บันทึก' }}</dd>
+                </div>
+                {% if isSerious %}
+                    <div class="meta-item">
+                        <dt>วันที่มีมติ ก.ก.</dt>
+                        <dd class="tabular">{{ (row.kk_resolution_date ?? '') ?: 'ยังไม่บันทึก' }}</dd>
+                    </div>
+                    <div class="meta-item" style="grid-column:1 / -1">
+                        <dt>มติ ก.ก.</dt>
+                        <dd>{{ (row.kk_resolution ?? '') ?: 'ยังไม่บันทึก' }}</dd>
+                    </div>
+                {% endif %}
+                <div class="meta-item">
+                    <dt>วันที่มีผล / เรื่องเสร็จเมื่อวันที่</dt>
+                    <dd class="tabular">{{ (row.finished_date ?? '') ?: 'ยังไม่บันทึก' }}</dd>
+                </div>
+            </dl>
+        {% endif %}
+    </article>
+{% endfor %}

@@ -1994,3 +1994,288 @@ document.querySelectorAll('form[data-deadline]').forEach(form => {
         searchInput?.focus();
     });
 })();
+
+(() => {
+    const dialog = document.getElementById('penalty-order-modal');
+    if (!dialog) return;
+
+    const modalBody = document.getElementById('penalty-modal-body');
+    const caseBadge = document.getElementById('penalty-modal-case-badge');
+    const accessBadge = document.getElementById('penalty-modal-access-badge');
+    const fullLink = document.getElementById('penalty-modal-full-link');
+    const footerSaveBtn = document.getElementById('penalty-modal-save-btn');
+
+    let lastTrigger = null;
+    let activeAbortController = null;
+    let isSaving = false;
+
+    function showDialog() {
+        if (typeof dialog.showModal === 'function') {
+            if (!dialog.open) dialog.showModal();
+        } else {
+            dialog.setAttribute('open', 'open');
+        }
+        document.body.classList.add('modal-open');
+    }
+
+    function closeDialog() {
+        if (activeAbortController) {
+            activeAbortController.abort();
+            activeAbortController = null;
+        }
+        if (typeof dialog.close === 'function') {
+            if (dialog.open) dialog.close();
+        } else {
+            dialog.removeAttribute('open');
+        }
+        document.body.classList.remove('modal-open');
+        if (lastTrigger && typeof lastTrigger.focus === 'function') {
+            lastTrigger.focus();
+        }
+    }
+
+    function setHeaderMeta(caseNumber, unit, fullUrl, editState) {
+        if (caseBadge) {
+            const label = caseNumber ? `สำนวน ${caseNumber}` : 'สำนวน';
+            caseBadge.textContent = unit ? `${label} · ${unit}` : label;
+        }
+        if (fullLink) {
+            fullLink.href = fullUrl || '#';
+            fullLink.hidden = !fullUrl;
+        }
+        if (accessBadge) {
+            if (editState === null) {
+                accessBadge.hidden = true;
+            } else {
+                accessBadge.hidden = false;
+                accessBadge.textContent = editState ? 'แก้ไขได้' : 'อ่านอย่างเดียว';
+                accessBadge.className = editState ? 'pill workflow-clear' : 'pill readonly';
+            }
+        }
+    }
+
+    function renderLoading() {
+        if (!modalBody) return;
+        modalBody.innerHTML =
+            '<div class="penalty-modal-loading">' +
+            '<span class="penalty-spinner" aria-hidden="true"></span>' +
+            '<span>กำลังโหลดข้อมูลคำสั่งและรายงาน ก.ก. ...</span>' +
+            '</div>';
+    }
+
+    function renderError(message) {
+        if (!modalBody) return;
+        modalBody.textContent = '';
+        const box = document.createElement('div');
+        box.className = 'notice danger';
+        box.setAttribute('role', 'alert');
+        box.textContent = message;
+        modalBody.appendChild(box);
+    }
+
+    function validateDecisionForm(form) {
+        const errorBox = form.querySelector('[data-penalty-form-error]');
+        if (errorBox) {
+            errorBox.hidden = true;
+            errorBox.textContent = '';
+        }
+        const decisionEl = form.elements.commander_decision;
+        if (decisionEl && !decisionEl.value.trim()) {
+            showFormError(form, 'กรุณาเลือกผลการพิจารณา/คำสั่งลงโทษของผู้บังคับบัญชา', decisionEl);
+            return false;
+        }
+        const resolutionEl = form.elements.kk_resolution;
+        const resolutionDateEl = form.elements.kk_resolution_date;
+        const orderNo = (form.elements.order_number?.value || '').trim();
+        const orderDate = (form.elements.order_date?.value || '').trim();
+        if ((orderNo || orderDate) && resolutionEl && (!resolutionEl.value.trim() || !(resolutionDateEl?.value || '').trim())) {
+            showFormError(
+                form,
+                'กรณีสอบสวนวินัยอย่างร้ายแรง กรุณากรอกวันที่และมติ ก.ก. ก่อนบันทึกเลขที่คำสั่งหรือวันที่คำสั่ง',
+                !resolutionDateEl?.value ? resolutionDateEl : resolutionEl
+            );
+            return false;
+        }
+        return true;
+    }
+
+    function showFormError(form, message, focusEl = null) {
+        const errorBox = form.querySelector('[data-penalty-form-error]');
+        if (errorBox) {
+            errorBox.textContent = message;
+            errorBox.hidden = false;
+            errorBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+        if (focusEl && typeof focusEl.focus === 'function') {
+            focusEl.focus();
+        }
+    }
+
+    async function submitDecisionForm(form) {
+        if (!validateDecisionForm(form)) {
+            return false;
+        }
+        const body = new URLSearchParams(new FormData(form));
+        const resp = await fetch(form.action, {
+            method: 'POST',
+            body,
+            headers: {
+                'Accept': 'application/json',
+                'X-Requested-With': 'XMLHttpRequest',
+            },
+            credentials: 'same-origin',
+        });
+
+        let payload = null;
+        try {
+            payload = await resp.json();
+        } catch {
+            payload = null;
+        }
+
+        if (!resp.ok || (payload && payload.ok === false)) {
+            const msg = payload?.message || (resp.status === 419
+                ? 'คำขอหมดอายุ กรุณาปิดหน้าต่างและเปิดใหม่อีกครั้ง'
+                : resp.status === 403
+                    ? 'ท่านไม่มีสิทธิ์แก้ไขข้อมูลคำสั่งของสำนวนนี้'
+                    : 'ไม่สามารถบันทึกข้อมูลคำสั่งได้ กรุณาตรวจสอบข้อมูลอีกครั้ง');
+            showFormError(form, msg);
+            return false;
+        }
+        return true;
+    }
+
+    function setSavingState(saving) {
+        isSaving = saving;
+        if (footerSaveBtn) {
+            footerSaveBtn.disabled = saving;
+            footerSaveBtn.textContent = saving ? 'กำลังบันทึก...' : 'บันทึก';
+        }
+        for (const btn of modalBody?.querySelectorAll('[data-penalty-card-save]') || []) {
+            btn.disabled = saving;
+        }
+    }
+
+    async function handleSaveForms(forms) {
+        if (isSaving || forms.length === 0) return;
+        for (const form of forms) {
+            if (!validateDecisionForm(form)) {
+                return;
+            }
+        }
+        setSavingState(true);
+        try {
+            for (const form of forms) {
+                const ok = await submitDecisionForm(form);
+                if (!ok) {
+                    setSavingState(false);
+                    return;
+                }
+            }
+            const statusBox = modalBody?.querySelector('[data-penalty-modal-status]');
+            if (statusBox) {
+                statusBox.textContent = 'บันทึกคำสั่งและรายงาน ก.ก. เรียบร้อยแล้ว กำลังอัปเดตตาราง...';
+                statusBox.hidden = false;
+            }
+            window.location.reload();
+        } catch {
+            showFormError(forms[0], 'เกิดข้อผิดพลาดในการเชื่อมต่อ กรุณาลองใหม่อีกครั้ง');
+            setSavingState(false);
+        }
+    }
+
+    async function openPenaltyModal(trigger) {
+        lastTrigger = trigger;
+        const modalUrl = trigger.dataset.modalUrl || '';
+        const caseUrl = trigger.dataset.url || '#';
+        const caseNumber = trigger.dataset.caseNumber || (trigger.dataset.caseId ? `#${trigger.dataset.caseId}` : '');
+        const caseUnit = trigger.dataset.caseUnit || '';
+
+        if (activeAbortController) {
+            activeAbortController.abort();
+        }
+        activeAbortController = new AbortController();
+
+        setHeaderMeta(caseNumber, caseUnit, caseUrl, null);
+        if (footerSaveBtn) {
+            footerSaveBtn.hidden = true;
+            footerSaveBtn.disabled = false;
+            footerSaveBtn.textContent = 'บันทึก';
+        }
+        renderLoading();
+        showDialog();
+
+        try {
+            const resp = await fetch(modalUrl, {
+                method: 'GET',
+                headers: {
+                    'Accept': 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest',
+                },
+                credentials: 'same-origin',
+                signal: activeAbortController.signal,
+            });
+            if (!resp.ok) {
+                const msg = resp.status === 403
+                    ? 'ท่านไม่มีสิทธิ์เข้าดูข้อมูลคำสั่งของสำนวนนี้'
+                    : resp.status === 404
+                        ? 'ไม่พบข้อมูลสำนวนที่ต้องการ'
+                        : `ไม่สามารถโหลดข้อมูลคำสั่งได้ (HTTP ${resp.status})`;
+                renderError(msg);
+                return;
+            }
+            const data = await resp.json();
+            if (!data || !data.ok) {
+                renderError(data?.message || 'ไม่สามารถโหลดข้อมูลคำสั่งได้');
+                return;
+            }
+            setHeaderMeta(data.case_number, data.unit, data.full_case_url || caseUrl, Boolean(data.edit));
+            if (modalBody) {
+                modalBody.innerHTML = data.html || '';
+            }
+            const decisionForms = Array.from(modalBody?.querySelectorAll('[data-penalty-decision-form]') || []);
+            if (footerSaveBtn) {
+                footerSaveBtn.hidden = !(data.edit && decisionForms.length > 0);
+            }
+        } catch (err) {
+            if (err && err.name === 'AbortError') return;
+            renderError('เกิดข้อผิดพลาดในการเชื่อมต่อระหว่างโหลดข้อมูลคำสั่ง');
+        }
+    }
+
+    document.addEventListener('click', (e) => {
+        const openBtn = e.target.closest('[data-open-penalty-modal]');
+        if (openBtn) {
+            e.preventDefault();
+            openPenaltyModal(openBtn);
+            return;
+        }
+        if (e.target.closest('[data-close-penalty-modal]')) {
+            e.preventDefault();
+            closeDialog();
+        }
+    });
+
+    dialog.addEventListener('click', (e) => {
+        if (e.target === dialog) {
+            closeDialog();
+        }
+    });
+
+    dialog.addEventListener('cancel', (e) => {
+        e.preventDefault();
+        closeDialog();
+    });
+
+    modalBody?.addEventListener('submit', (e) => {
+        const form = e.target.closest('[data-penalty-decision-form]');
+        if (!form) return;
+        e.preventDefault();
+        handleSaveForms([form]);
+    });
+
+    footerSaveBtn?.addEventListener('click', () => {
+        const forms = Array.from(modalBody?.querySelectorAll('[data-penalty-decision-form]') || []);
+        handleSaveForms(forms);
+    });
+})();

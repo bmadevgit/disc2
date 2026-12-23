@@ -3701,3 +3701,123 @@ tbody tr.role-edit-row:hover {
         grid-template-columns: 1fr;
     }
 }
+
+/* =====================================================
+   Penalty Order Modal (<dialog id="penalty-order-modal">)
+   ===================================================== */
+dialog.penalty-modal {
+    padding: 0;
+    border: none;
+    background: transparent;
+    width: min(860px, calc(100vw - 32px));
+    max-width: 860px;
+    max-height: calc(100vh - 36px);
+    margin: auto;
+    overflow: visible;
+}
+
+dialog.penalty-modal::backdrop {
+    background: rgba(15, 23, 42, 0.54);
+    backdrop-filter: blur(2px);
+}
+
+.penalty-modal-shell {
+    background: #ffffff;
+    border: 1px solid var(--bma-line);
+    border-radius: var(--radius-xl);
+    box-shadow: 0 24px 48px rgba(15, 23, 42, 0.24);
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100vh - 36px);
+    overflow: hidden;
+}
+
+.penalty-modal-heading {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.penalty-modal-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+
+.penalty-modal-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.penalty-modal-loading {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    padding: 40px 16px;
+    color: var(--bma-muted);
+    font-size: 14px;
+}
+
+.penalty-spinner {
+    width: 20px;
+    height: 20px;
+    border: 2.5px solid var(--bma-line);
+    border-top-color: var(--bma-primary);
+    border-radius: 50%;
+    animation: penalty-spin 0.7s linear infinite;
+}
+
+@keyframes penalty-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+.penalty-guide-details {
+    margin: 0 0 16px;
+}
+
+.penalty-guide-list {
+    margin: 10px 0 0;
+    padding-left: 20px;
+    font-size: 13px;
+    line-height: 1.6;
+    color: var(--bma-on-surface-variant, #475569);
+}
+
+.penalty-guide-list li + li {
+    margin-top: 4px;
+}
+
+.penalty-suspect-card {
+    margin-bottom: 14px;
+}
+
+.penalty-suspect-card:last-child {
+    margin-bottom: 0;
+}
+
+.penalty-suspect-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 12px;
+}
+
+.penalty-suspect-title {
+    margin: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    font-size: 15px;
+}
+
+.penalty-readonly-grid {
+    margin: 0;
+}
