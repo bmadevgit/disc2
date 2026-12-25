@@ -8,15 +8,21 @@ use App\Application\Auth\CaseAudit;
 use App\Domain\CaseFile\DisciplineRound;
 use App\Domain\Workflow\TrackType;
 use App\Form\WorkflowFields as Fields;
-use App\Infrastructure\Persistence\Repository\{DecisionRepository, FindingRepository};
+use App\Infrastructure\Persistence\Repository\{CaseRepository, DecisionRepository, FindingRepository};
 use App\Security\User;
 use InvalidArgumentException;
+use Symfony\Component\Clock\ClockInterface;
 
 final readonly class SaveDisciplineResult
 {
-    public function __construct(private WorkflowWrite $write, private FindingRepository $findings,
-        private DecisionRepository $decisions, private CaseAudit $audit)
-    {
+    public function __construct(
+        private WorkflowWrite $write,
+        private FindingRepository $findings,
+        private DecisionRepository $decisions,
+        private CaseRepository $cases,
+        private CaseAudit $audit,
+        private ClockInterface $clock,
+    ) {
     }
 
     public function run(User $user, int $caseId, array $input): array
@@ -60,6 +66,35 @@ final readonly class SaveDisciplineResult
                 throw new WriteFailure('กรณีร้ายแรงต้องบันทึกวันที่และมติ ก.ก. ก่อนออกคำสั่ง');
             }
             $this->decisions->save($caseId, $track['id'], $sid, $route, $fields);
+
+            $reviewStatus = Fields::text($input, 'csc_review_status');
+            if (in_array($reviewStatus, ['waiting_agenda', 'pending_vote', 'resolved'], true)) {
+                $savedDecision = $this->decisions->findByTrackAndSubject((int)$track['id'], $sid);
+                if ($savedDecision !== null) {
+                    $effectiveStatus = ($fields['kk_resolution'] !== '' || $fields['kk_resolution_date'] !== '')
+                        ? 'resolved'
+                        : $reviewStatus;
+                    $this->decisions->saveReviewStatus(
+                        (int)$savedDecision['id'],
+                        $effectiveStatus,
+                        $fields['kk_resolution_date'],
+                        $fields['kk_resolution']
+                    );
+                }
+            }
+
+            $discClosure = $this->cases->evaluateDisciplineClosure($caseId);
+            if ($discClosure['is_closed']) {
+                $closedDate = $discClosure['closed_date'] !== ''
+                    ? $discClosure['closed_date']
+                    : $this->clock->withTimeZone('Asia/Bangkok')->now()->format('Y-m-d');
+                $this->cases->setStage($caseId, 'closed', $closedDate);
+            } else {
+                $case = $this->cases->find($caseId);
+                if ($case !== null && (string)($case['stage'] ?? '') === 'closed') {
+                    $this->cases->setStage($caseId, 'discipline', null);
+                }
+            }
             $this->audit->record($caseId, 'save_decision', $sid.':'.$track['id']);
         });
     }

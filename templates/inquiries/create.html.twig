@@ -1,15 +1,36 @@
 {% extends 'layout.html.twig' %}
-{% block title %}สร้างสำนวนสอบสวน · สำนวนสอบสวน · BMA DCTS{% endblock %}
-{% block breadcrumb_parents %}<span class="breadcrumb-sep" aria-hidden="true">›</span><a href="{{ path('inquiry_index') }}">สำนวนสอบสวน</a>{% endblock %}
-{% block breadcrumb %}สร้างสำนวนสอบสวน{% endblock %}
-{% block page_title %}สำนวนสอบสวน — สร้างสำนวนสอบสวน{% endblock %}
-{% block nav_active %}inquiry_create{% endblock %}
+{% import 'workflow/macros.html.twig' as workflow %}
+{% set isView = isReadOnly ?? ((mode ?? 'create') == 'view' or not (edit ?? true)) %}
+{% set inquiryData = inquiry ?? null %}
+{% set initialTeams = isView and inquiryData and (inquiryData.teams ?? [])|length > 0 ? inquiryData.teams : [{
+    'team_definition': '',
+    'inquiry_type': 'discipline_nonserious',
+    'committee_order_number': '',
+    'committee_order_date': '',
+    'acknowledged_date': '',
+    'first_meeting_date': '',
+    'preview_due': '',
+}] %}
+{% set milestones = inquiryData.milestones ?? {'sw2_date': '', 'sw3_date': '', 'sw6_date': ''} %}
+{% set agencyOrder = inquiryData.agency_order ?? {'order_type': '', 'order_number': '', 'order_date': ''} %}
+
+{% block title %}{{ isView and inquiryData ? ('สำนวนสอบสวน ' ~ inquiryData.inquiry_code ~ ' · สำนวนสอบสวน') : 'สร้างสำนวนสอบสวน · สำนวนสอบสวน' }} · BMA DCTS{% endblock %}
+{% block page_title %}{{ isView and inquiryData ? ('สำนวนสอบสวน: ' ~ inquiryData.inquiry_code) : 'สำนวนสอบสวน: สร้างสำนวนสอบสวน' }}{% endblock %}
+{% block nav_active %}{{ isView ? 'inquiry_index' : 'inquiry_create' }}{% endblock %}
 {% block content %}
     {% set preselectedCase = app.request.query.get('from_case') %}
     {% set hasQualified = qualifiedDossiers|length > 0 %}
 
-    <form id="inquiry-create-form" class="intake-form" novalidate>
-        <input type="hidden" name="csrf" value="{{ csrf_token('disc2_form') }}">
+    <form
+        id="inquiry-create-form"
+        class="intake-form"
+        data-mode="{{ isView ? 'view' : 'create' }}"
+        data-readonly="{{ isView ? '1' : '0' }}"
+        novalidate
+    >
+        {% if not isView %}
+            <input type="hidden" name="csrf" value="{{ csrf_token('disc2_form') }}">
+        {% endif %}
 
         <div id="inq-validation-summary" class="notice danger" role="alert" hidden></div>
         <div id="inq-preview-result" class="notice" role="status" hidden></div>
@@ -22,20 +43,38 @@
                 <div>
                     <h2 class="section-title">
                         <span class="intake-section-badge">ส่วนที่ 1</span>
-                        เลือกสำนวนสืบสวน<span class="required-mark">*</span>
+                        เลือกสำนวนสืบสวน{% if not isView %}<span class="required-mark">*</span>{% endif %}
                     </h2>
                     {# <p class="card-subtitle">ระบบกรองแสดงเฉพาะสำนวนจากเมนู 2 ที่มีผลสืบสวน “มีมูล” หรือ “ไม่ต้องดำเนินการสืบสวน” เท่านั้น</p> #}
                 </div>
+                {% if isView %}
+                    <span class="pill readonly">อ่านอย่างเดียว</span>
+                {% endif %}
             </div>
 
             {% if hasQualified %}
                 <div class="case-picker-list" id="qualified-dossier-list" role="radiogroup" aria-label="สำนวนสืบสวนที่ผ่านเกณฑ์">
                     {% for d in qualifiedDossiers %}
-                        {% set checked = (preselectedCase == (d.case_id ~ '')) or (not preselectedCase and loop.first) %}
+                        {% set checked = isView or (preselectedCase == (d.case_id ~ '')) or (not preselectedCase and loop.first) %}
                         <label class="case-picker-item{{ checked ? ' is-checked' : '' }}" style="flex-direction:row;align-items:flex-start">
-                            <input type="radio" name="source_case_id" value="{{ d.case_id }}" data-case-number="{{ d.case_number }}" {{ checked ? 'checked' : '' }}>
+                            <input
+                                type="radio"
+                                name="source_case_id"
+                                value="{{ d.case_id }}"
+                                data-case-number="{{ d.case_number }}"
+                                {{ checked ? 'checked' : '' }}
+                                {{ isView ? 'disabled' : '' }}
+                            >
                             <div>
-                                <div><strong class="tabular">{{ d.case_number }}</strong></div>
+                                <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px">
+                                    <strong class="tabular">{{ d.case_number }}</strong>
+                                    {% if isView %}
+                                        <a class="dossier-code-link is-case tabular" href="{{ path('case_intake_view', {id: d.case_id, mode: 'view'}) }}">ดูข้อมูลเรื่อง</a>
+                                        {% for sd in d.source_dossiers ?? [] %}
+                                            <a class="dossier-code-link is-investigation tabular" href="{{ path('investigation_edit', {id: sd.id, mode: 'view'}) }}">{{ sd.code }}</a>
+                                        {% endfor %}
+                                    {% endif %}
+                                </div>
                                 <div class="muted" style="font-size:12px">{{ d.unit }} · ผู้ถูกกล่าวหา {{ d.subject_count }} ราย</div>
                                 {% if d.team_labels is defined and d.team_labels|length > 0 %}
                                     <div class="muted" style="font-size:11.5px;margin-top:3px">
@@ -77,136 +116,225 @@
                     </h2>
                     {# <p class="card-subtitle">สอบสวนไม่ร้ายแรงใช้กรอบเวลา 60 วัน · สอบสวนร้ายแรงชุดใหม่เริ่มถัดจากนัดแรกใช้กรอบเวลา 120 วัน (รองรับหลายชุดสอบสวน)</p> #}
                 </div>
-                <button type="button" class="btn small secondary" id="add-inquiry-team-btn">＋ เพิ่มชุดสอบสวน</button>
+                {% if not isView %}
+                    <button type="button" class="btn small secondary" id="add-inquiry-team-btn">＋ เพิ่มชุดสอบสวน</button>
+                {% endif %}
             </div>
 
-            <div id="inquiry-teams-list" class="teams-list" data-next-inq-index="1">
-                <article class="team-card" data-inquiry-team="0">
-                    <div class="team-card-header">
-                        <div class="team-card-heading">
-                            <span class="title-accent" aria-hidden="true"></span>
-                            <h3 class="team-card-title" data-inq-team-title>ชุดสอบสวนที่ 1</h3>
+            <div id="inquiry-teams-list" class="teams-list" data-next-inq-index="{{ initialTeams|length }}">
+                {% for team in initialTeams %}
+                    {% set idx = loop.index0 %}
+                    {% set isSeriousTeam = (team.inquiry_type ?? 'discipline_nonserious') == 'discipline_serious' %}
+                    <article class="team-card" data-inquiry-team="{{ idx }}">
+                        <div class="team-card-header">
+                            <div class="team-card-heading">
+                                <span class="title-accent" aria-hidden="true"></span>
+                                <h3 class="team-card-title" data-inq-team-title>
+                                    ชุดสอบสวนที่ {{ loop.index }}{% if team.team_definition %} : {{ team.team_definition }}{% endif %}
+                                </h3>
+                            </div>
+                            {% if not isView %}
+                                <button type="button" class="btn small gray" data-remove-inq-team hidden>ลบชุดสอบสวน</button>
+                            {% endif %}
                         </div>
-                        <button type="button" class="btn small gray" data-remove-inq-team hidden>ลบชุดสอบสวน</button>
-                    </div>
-                    <div class="team-card-body">
-                        <div class="intake-field" style="margin-bottom:16px">
-                            <label>นิยาม / ขอบเขตของชุด <span class="optional-tag">(ไม่บังคับ)</span></label>
-                            <input
-                                type="text"
-                                name="inquiry_teams[0][team_definition]"
-                                maxlength="255"
-                                data-inq-team-definition
-                                placeholder="เช่น สอบสวนประเด็นการจัดซื้อจัดจ้าง, สอบสวนเฉพาะกลุ่มข้าราชการสายปฏิบัติการ หรือ ระบุคำอธิบายชุด..."
-                            >
-                        </div>
+                        <div class="team-card-body">
+                            <div class="intake-field" style="margin-bottom:16px">
+                                <label>นิยาม / ขอบเขตของชุด <span class="optional-tag">(ไม่บังคับ)</span></label>
+                                <input
+                                    type="text"
+                                    name="inquiry_teams[{{ idx }}][team_definition]"
+                                    maxlength="255"
+                                    value="{{ team.team_definition ?? '' }}"
+                                    data-inq-team-definition
+                                    placeholder="เช่น สอบสวนประเด็นการจัดซื้อจัดจ้าง, สอบสวนเฉพาะกลุ่มข้าราชการสายปฏิบัติการ หรือ ระบุคำอธิบายชุด..."
+                                    {{ isView ? 'disabled' : '' }}
+                                >
+                            </div>
 
-                        <div class="path-toggle-grid" role="radiogroup" aria-label="ประเภทการสอบสวน" style="margin-bottom:16px">
-                            <label class="path-card is-selected" data-inq-nonserious-card>
-                                <input type="radio" name="inquiry_teams[0][inquiry_type]" value="discipline_nonserious" data-inq-type checked>
-                                <div>
-                                    <span class="path-card-title">วินัยอย่างไม่ร้ายแรง (60 วัน)</span>
-                                    {# <span class="path-card-desc">เริ่มนับวันรับทราบหากตรงกับนัดแรก หากต่างกันเริ่มวันถัดจากวันรับทราบ (วันเริ่มนับเป็นวันที่ 1)</span> #}
-                                </div>
-                            </label>
-                            <label class="path-card" data-inq-serious-card>
-                                <input type="radio" name="inquiry_teams[0][inquiry_type]" value="discipline_serious" data-inq-type>
-                                <div>
-                                    <span class="path-card-title">วินัยอย่างร้ายแรง (120 วัน)</span>
-                                    {# <span class="path-card-desc">ชุดใหม่เริ่มนับถัดจากวันประชุมนัดแรกและใช้กรอบเวลา 120 วัน (วันเริ่มนับเป็นวันที่ 1)</span> #}
-                                </div>
-                            </label>
-                        </div>
+                            <div class="path-toggle-grid" role="radiogroup" aria-label="ประเภทการสอบสวน" style="margin-bottom:16px">
+                                <label class="path-card{{ not isSeriousTeam ? ' is-selected' : '' }}" data-inq-nonserious-card>
+                                    <input
+                                        type="radio"
+                                        name="inquiry_teams[{{ idx }}][inquiry_type]"
+                                        value="discipline_nonserious"
+                                        data-inq-type
+                                        {{ not isSeriousTeam ? 'checked' : '' }}
+                                        {{ isView ? 'disabled' : '' }}
+                                    >
+                                    <div>
+                                        <span class="path-card-title">วินัยอย่างไม่ร้ายแรง (60 วัน)</span>
+                                    </div>
+                                </label>
+                                <label class="path-card{{ isSeriousTeam ? ' is-selected-warn' : '' }}" data-inq-serious-card>
+                                    <input
+                                        type="radio"
+                                        name="inquiry_teams[{{ idx }}][inquiry_type]"
+                                        value="discipline_serious"
+                                        data-inq-type
+                                        {{ isSeriousTeam ? 'checked' : '' }}
+                                        {{ isView ? 'disabled' : '' }}
+                                    >
+                                    <div>
+                                        <span class="path-card-title">วินัยอย่างร้ายแรง (120 วัน)</span>
+                                    </div>
+                                </label>
+                            </div>
 
-                        <div class="intake-grid-3">
-                            <div class="intake-field">
-                                <label>เลขที่คำสั่งแต่งตั้งคณะกรรมการสอบสวน <span class="required-mark">*</span></label>
-                                <input type="text" name="inquiry_teams[0][committee_order_number]" data-inq-order-no placeholder="เช่น คำสั่ง กทม. ที่ 456/2569" required>
-                            </div>
-                            <div class="intake-field">
-                                <label>วันที่คำสั่งแต่งตั้ง <span class="required-mark">*</span></label>
-                                <input type="date" name="inquiry_teams[0][committee_order_date]" data-inq-order-date required>
-                            </div>
-                            <div class="intake-field">
-                                <label>วันรับทราบคำสั่ง</label>
-                                <input type="date" name="inquiry_teams[0][acknowledged_date]" data-inq-ack-date>
-                            </div>
-                            <div class="intake-field">
-                                <label>วันประชุมนัดแรก</label>
-                                <input type="date" name="inquiry_teams[0][first_meeting_date]" data-inq-first-meeting>
-                            </div>
-                            <div class="intake-field">
-                                <label>วันครบกำหนด (คำนวณอัตโนมัติ)</label>
-                                <input name="inquiry_teams[0][preview_due]" type="text" data-inq-due-preview readonly placeholder="จะคำนวณเมื่อเลือกวันที่">
+                            <div class="intake-grid-3">
+                                <div class="intake-field">
+                                    <label>เลขที่คำสั่งแต่งตั้งคณะกรรมการสอบสวน {% if not isView %}<span class="required-mark">*</span>{% endif %}</label>
+                                    <input
+                                        type="text"
+                                        name="inquiry_teams[{{ idx }}][committee_order_number]"
+                                        value="{{ team.committee_order_number ?? '' }}"
+                                        data-inq-order-no
+                                        placeholder="เช่น คำสั่ง กทม. ที่ 456/2569"
+                                        {{ isView ? 'disabled' : 'required' }}
+                                    >
+                                </div>
+                                <div class="intake-field">
+                                    <label>วันที่คำสั่งแต่งตั้ง {% if not isView %}<span class="required-mark">*</span>{% endif %}</label>
+                                    <input
+                                        type="date"
+                                        name="inquiry_teams[{{ idx }}][committee_order_date]"
+                                        value="{{ team.committee_order_date ?? '' }}"
+                                        data-inq-order-date
+                                        {{ isView ? 'disabled' : 'required' }}
+                                    >
+                                </div>
+                                <div class="intake-field">
+                                    <label>วันรับทราบคำสั่ง</label>
+                                    <input
+                                        type="date"
+                                        name="inquiry_teams[{{ idx }}][acknowledged_date]"
+                                        value="{{ team.acknowledged_date ?? '' }}"
+                                        data-inq-ack-date
+                                        {{ isView ? 'disabled' : '' }}
+                                    >
+                                </div>
+                                <div class="intake-field">
+                                    <label>วันประชุมนัดแรก</label>
+                                    <input
+                                        type="date"
+                                        name="inquiry_teams[{{ idx }}][first_meeting_date]"
+                                        value="{{ team.first_meeting_date ?? '' }}"
+                                        data-inq-first-meeting
+                                        {{ isView ? 'disabled' : '' }}
+                                    >
+                                </div>
+                                <div class="intake-field">
+                                    <label>วันครบกำหนด (คำนวณอัตโนมัติ)</label>
+                                    <input
+                                        name="inquiry_teams[{{ idx }}][preview_due]"
+                                        type="text"
+                                        value="{{ team.preview_due ?? '' }}"
+                                        data-inq-due-preview
+                                        readonly
+                                        {{ isView ? 'disabled' : '' }}
+                                        placeholder="จะคำนวณเมื่อเลือกวันที่"
+                                    >
+                                </div>
                             </div>
                         </div>
-                    </div>
-                </article>
+                    </article>
+                {% endfor %}
             </div>
 
-            <template id="inquiry-team-template">
-                <article class="team-card" data-inquiry-team="__INDEX__">
-                    <div class="team-card-header">
-                        <div class="team-card-heading">
-                            <span class="title-accent" aria-hidden="true"></span>
-                            <h3 class="team-card-title" data-inq-team-title>ชุดสอบสวน</h3>
-                        </div>
-                        <button type="button" class="btn small gray" data-remove-inq-team>ลบชุดสอบสวน</button>
+            {% if isView and inquiryData %}
+                {% if (inquiryData.orders ?? [])|length > 0 %}
+                    <div class="inv-modal-subblock" style="margin-top:16px" data-readonly-orders>
+                        <div class="inv-modal-subtitle">ประวัติคำสั่งคณะกรรมการ ({{ inquiryData.orders|length }} รายการ)</div>
+                        <ul class="inv-modal-list">
+                            {% for ord in inquiryData.orders %}
+                                <li class="tabular">
+                                    {{ ord.event_label }}: คำสั่ง {{ ord.order_number ?: '-' }}
+                                    {% if ord.order_date %} · ลงวันที่ {{ ord.order_date }}{% endif %}
+                                    {% if ord.detail %} · {{ ord.detail }}{% endif %}
+                                </li>
+                            {% endfor %}
+                        </ul>
                     </div>
-                    <div class="team-card-body">
-                        <div class="intake-field" style="margin-bottom:16px">
-                            <label>นิยาม / ขอบเขตของชุด <span class="optional-tag">(ไม่บังคับ)</span></label>
-                            <input
-                                type="text"
-                                name="inquiry_teams[__INDEX__][team_definition]"
-                                maxlength="255"
-                                data-inq-team-definition
-                                placeholder="เช่น สอบสวนประเด็นการจัดซื้อจัดจ้าง, สอบสวนเฉพาะกลุ่มข้าราชการสายปฏิบัติการ หรือ ระบุคำอธิบายชุด..."
-                            >
-                        </div>
-
-                        <div class="path-toggle-grid" role="radiogroup" aria-label="ประเภทการสอบสวน" style="margin-bottom:16px">
-                            <label class="path-card is-selected" data-inq-nonserious-card>
-                                <input type="radio" name="inquiry_teams[__INDEX__][inquiry_type]" value="discipline_nonserious" data-inq-type checked>
-                                <div>
-                                    <span class="path-card-title">วินัยอย่างไม่ร้ายแรง (60 วัน)</span>
-                                    {# <span class="path-card-desc">เริ่มนับวันรับทราบหากตรงกับนัดแรก หากต่างกันเริ่มวันถัดจากวันรับทราบ (วันเริ่มนับเป็นวันที่ 1)</span> #}
-                                </div>
-                            </label>
-                            <label class="path-card" data-inq-serious-card>
-                                <input type="radio" name="inquiry_teams[__INDEX__][inquiry_type]" value="discipline_serious" data-inq-type>
-                                <div>
-                                    <span class="path-card-title">วินัยอย่างร้ายแรง (120 วัน)</span>
-                                    {# <span class="path-card-desc">ชุดใหม่เริ่มนับถัดจากวันประชุมนัดแรกและใช้กรอบเวลา 120 วัน (วันเริ่มนับเป็นวันที่ 1)</span> #}
-                                </div>
-                            </label>
-                        </div>
-
-                        <div class="intake-grid-3">
-                            <div class="intake-field">
-                                <label>เลขที่คำสั่งแต่งตั้งคณะกรรมการสอบสวน <span class="required-mark">*</span></label>
-                                <input type="text" name="inquiry_teams[__INDEX__][committee_order_number]" data-inq-order-no placeholder="เช่น คำสั่ง กทม. ที่ 456/2569" required>
-                            </div>
-                            <div class="intake-field">
-                                <label>วันที่คำสั่งแต่งตั้ง <span class="required-mark">*</span></label>
-                                <input type="date" name="inquiry_teams[__INDEX__][committee_order_date]" data-inq-order-date required>
-                            </div>
-                            <div class="intake-field">
-                                <label>วันรับทราบคำสั่ง</label>
-                                <input type="date" name="inquiry_teams[__INDEX__][acknowledged_date]" data-inq-ack-date>
-                            </div>
-                            <div class="intake-field">
-                                <label>วันประชุมนัดแรก</label>
-                                <input type="date" name="inquiry_teams[__INDEX__][first_meeting_date]" data-inq-first-meeting>
-                            </div>
-                            <div class="intake-field">
-                                <label>วันครบกำหนด SLA (คำนวณอัตโนมัติ)</label>
-                                <input name="inquiry_teams[__INDEX__][preview_due]" type="text" data-inq-due-preview readonly placeholder="จะคำนวณเมื่อเลือกวันที่">
-                            </div>
-                        </div>
+                {% endif %}
+                {% if (inquiryData.extensions ?? [])|length > 0 %}
+                    <div class="inv-modal-subblock" style="margin-top:14px" data-readonly-extensions>
+                        <div class="inv-modal-subtitle">การขยายระยะเวลาสอบสวน ({{ inquiryData.extensions|length }} ครั้ง)</div>
+                        <ul class="inv-modal-list">
+                            {% for ext in inquiryData.extensions %}
+                                <li class="tabular">
+                                    ครั้งที่ {{ ext.sequence_no }}: เพิ่ม {{ ext.requested_days }} วัน
+                                    {% if ext.new_due_date %} · ครบกำหนดใหม่ {{ ext.new_due_date }}{% endif %}
+                                    {% if ext.completed_work %} · {{ ext.completed_work }}{% endif %}
+                                    {% if ext.reason %} · {{ ext.reason }}{% endif %}
+                                </li>
+                            {% endfor %}
+                        </ul>
                     </div>
-                </article>
-            </template>
+                {% endif %}
+            {% endif %}
+
+            {% if not isView %}
+                <template id="inquiry-team-template">
+                    <article class="team-card" data-inquiry-team="__INDEX__">
+                        <div class="team-card-header">
+                            <div class="team-card-heading">
+                                <span class="title-accent" aria-hidden="true"></span>
+                                <h3 class="team-card-title" data-inq-team-title>ชุดสอบสวน</h3>
+                            </div>
+                            <button type="button" class="btn small gray" data-remove-inq-team>ลบชุดสอบสวน</button>
+                        </div>
+                        <div class="team-card-body">
+                            <div class="intake-field" style="margin-bottom:16px">
+                                <label>นิยาม / ขอบเขตของชุด <span class="optional-tag">(ไม่บังคับ)</span></label>
+                                <input
+                                    type="text"
+                                    name="inquiry_teams[__INDEX__][team_definition]"
+                                    maxlength="255"
+                                    data-inq-team-definition
+                                    placeholder="เช่น สอบสวนประเด็นการจัดซื้อจัดจ้าง, สอบสวนเฉพาะกลุ่มข้าราชการสายปฏิบัติการ หรือ ระบุคำอธิบายชุด..."
+                                >
+                            </div>
+
+                            <div class="path-toggle-grid" role="radiogroup" aria-label="ประเภทการสอบสวน" style="margin-bottom:16px">
+                                <label class="path-card is-selected" data-inq-nonserious-card>
+                                    <input type="radio" name="inquiry_teams[__INDEX__][inquiry_type]" value="discipline_nonserious" data-inq-type checked>
+                                    <div>
+                                        <span class="path-card-title">วินัยอย่างไม่ร้ายแรง (60 วัน)</span>
+                                    </div>
+                                </label>
+                                <label class="path-card" data-inq-serious-card>
+                                    <input type="radio" name="inquiry_teams[__INDEX__][inquiry_type]" value="discipline_serious" data-inq-type>
+                                    <div>
+                                        <span class="path-card-title">วินัยอย่างร้ายแรง (120 วัน)</span>
+                                    </div>
+                                </label>
+                            </div>
+
+                            <div class="intake-grid-3">
+                                <div class="intake-field">
+                                    <label>เลขที่คำสั่งแต่งตั้งคณะกรรมการสอบสวน <span class="required-mark">*</span></label>
+                                    <input type="text" name="inquiry_teams[__INDEX__][committee_order_number]" data-inq-order-no placeholder="เช่น คำสั่ง กทม. ที่ 456/2569" required>
+                                </div>
+                                <div class="intake-field">
+                                    <label>วันที่คำสั่งแต่งตั้ง <span class="required-mark">*</span></label>
+                                    <input type="date" name="inquiry_teams[__INDEX__][committee_order_date]" data-inq-order-date required>
+                                </div>
+                                <div class="intake-field">
+                                    <label>วันรับทราบคำสั่ง</label>
+                                    <input type="date" name="inquiry_teams[__INDEX__][acknowledged_date]" data-inq-ack-date>
+                                </div>
+                                <div class="intake-field">
+                                    <label>วันประชุมนัดแรก</label>
+                                    <input type="date" name="inquiry_teams[__INDEX__][first_meeting_date]" data-inq-first-meeting>
+                                </div>
+                                <div class="intake-field">
+                                    <label>วันครบกำหนด SLA (คำนวณอัตโนมัติ)</label>
+                                    <input name="inquiry_teams[__INDEX__][preview_due]" type="text" data-inq-due-preview readonly placeholder="จะคำนวณเมื่อเลือกวันที่">
+                                </div>
+                            </div>
+                        </div>
+                    </article>
+                </template>
+            {% endif %}
         </section>
 
         {# =====================================================
@@ -233,15 +361,15 @@
                 <div class="intake-grid-3">
                     <div class="intake-field">
                         <label for="milestone-sw2">วันที่บันทึก สว.2 (แจ้งข้อกล่าวหา)</label>
-                        <input id="milestone-sw2" type="date" name="milestone_sw2_date">
+                        <input id="milestone-sw2" type="date" name="milestone_sw2_date" value="{{ milestones.sw2_date ?? '' }}" {{ isView ? 'disabled' : '' }}>
                     </div>
                     <div class="intake-field">
                         <label for="milestone-sw3">วันที่บันทึก สว.3 (สรุปพยานหลักฐาน)</label>
-                        <input id="milestone-sw3" type="date" name="milestone_sw3_date">
+                        <input id="milestone-sw3" type="date" name="milestone_sw3_date" value="{{ milestones.sw3_date ?? '' }}" {{ isView ? 'disabled' : '' }}>
                     </div>
                     <div class="intake-field">
                         <label for="milestone-sw6">วันที่บันทึก สว.6 (รายงานผลการสอบสวน)</label>
-                        <input id="milestone-sw6" type="date" name="milestone_sw6_date">
+                        <input id="milestone-sw6" type="date" name="milestone_sw6_date" value="{{ milestones.sw6_date ?? '' }}" {{ isView ? 'disabled' : '' }}>
                     </div>
                 </div>
             </div>
@@ -256,50 +384,128 @@
                 <div class="intake-grid-3">
                     <div class="intake-field">
                         <label for="agency-order-type">ประเภทหนังสือ / คำสั่ง</label>
-                        <select id="agency-order-type" name="agency_order_type">
-                            <option value="">-- อยู่ระหว่างสอบสวน (ยังไม่ออกคำสั่ง) --</option>
-                            <option value="คำสั่งลงโทษทางวินัย">คำสั่งลงโทษทางวินัย (ภาคทัณฑ์/ตัดเงินเดือน/ลดขั้น)</option>
-                            <option value="คำสั่งลงโทษวินัยอย่างร้ายแรง">คำสั่งลงโทษวินัยอย่างร้ายแรง (ปลดออก/ไล่ออก)</option>
-                            <option value="คำสั่งยุติเรื่อง / งดโทษ">คำสั่งยุติเรื่อง / งดโทษ</option>
-                            <option value="หนังสือส่งเรื่องต่อ ก.ก. พิจารณา">หนังสือส่งเรื่องต่อ ก.ก. พิจารณา</option>
+                        <select id="agency-order-type" name="agency_order_type" {{ isView ? 'disabled' : '' }}>
+                            <option value="" {{ (agencyOrder.order_type ?? '') == '' ? 'selected' : '' }}>-- อยู่ระหว่างสอบสวน (ยังไม่ออกคำสั่ง) --</option>
+                            <option value="คำสั่งลงโทษทางวินัย" {{ (agencyOrder.order_type ?? '') == 'คำสั่งลงโทษทางวินัย' ? 'selected' : '' }}>คำสั่งลงโทษทางวินัย (ภาคทัณฑ์/ตัดเงินเดือน/ลดขั้น)</option>
+                            <option value="คำสั่งลงโทษวินัยอย่างร้ายแรง" {{ (agencyOrder.order_type ?? '') == 'คำสั่งลงโทษวินัยอย่างร้ายแรง' ? 'selected' : '' }}>คำสั่งลงโทษวินัยอย่างร้ายแรง (ปลดออก/ไล่ออก)</option>
+                            <option value="คำสั่งยุติเรื่อง / งดโทษ" {{ (agencyOrder.order_type ?? '') == 'คำสั่งยุติเรื่อง / งดโทษ' ? 'selected' : '' }}>คำสั่งยุติเรื่อง / งดโทษ</option>
+                            <option value="หนังสือส่งเรื่องต่อ ก.ก. พิจารณา" {{ (agencyOrder.order_type ?? '') == 'หนังสือส่งเรื่องต่อ ก.ก. พิจารณา' ? 'selected' : '' }}>หนังสือส่งเรื่องต่อ ก.ก. พิจารณา</option>
                         </select>
                     </div>
                     <div class="intake-field">
                         <label for="agency-order-number">เลขที่คำสั่ง / เลขที่หนังสือ</label>
-                        <input id="agency-order-number" type="text" name="agency_order_number" placeholder="เช่น คำสั่ง กทม. ที่ 789/2569">
+                        <input
+                            id="agency-order-number"
+                            type="text"
+                            name="agency_order_number"
+                            value="{{ agencyOrder.order_number ?? '' }}"
+                            placeholder="เช่น คำสั่ง กทม. ที่ 789/2569"
+                            {{ isView ? 'disabled' : '' }}
+                        >
                     </div>
                     <div class="intake-field">
                         <label for="agency-order-date">วันที่คำสั่ง / วันที่หนังสือ</label>
-                        <input id="agency-order-date" type="date" name="agency_order_date">
+                        <input
+                            id="agency-order-date"
+                            type="date"
+                            name="agency_order_date"
+                            value="{{ agencyOrder.order_date ?? '' }}"
+                            {{ isView ? 'disabled' : '' }}
+                        >
                     </div>
                 </div>
             </div>
         </section>
 
-        <section class="card intake-actions-bar">
-            <span class="save-help">
-                {% if hasQualified %}
-                    สร้างสำนวนสอบสวนได้เฉพาะจากสำนวนสืบสวนที่ผ่านเกณฑ์ด้านบนเท่านั้น
+        {% if isView and inquiryData %}
+            <section class="card" data-readonly-suspects>
+                <div class="card-header">
+                    <div>
+                        <h2 class="section-title">
+                            <span class="intake-section-badge">ส่วนที่ 4</span>
+                            ผู้ถูกกล่าวหาและผลการสอบสวนรายบุคคล
+                        </h2>
+                        <p class="card-subtitle">รายชื่อผู้ถูกกล่าวหาตามขอบเขตสิทธิ์ ผลการสอบสวน ความเห็นคณะกรรมการ และผลการพิจารณา</p>
+                    </div>
+                    <span class="pill workflow-neutral tabular">{{ (inquiryData.members ?? [])|length }} ราย</span>
+                </div>
+                {% if (inquiryData.members ?? [])|length > 0 %}
+                    <div class="inv-team-suspect-list">
+                        {% for m in inquiryData.members %}
+                            <div class="inv-team-suspect-row">
+                                <div class="inv-team-suspect-main">
+                                    <div class="inv-team-suspect-info">
+                                        <strong>{{ m.label }}</strong>
+                                        {% if m.commander_decision %}
+                                            <span class="pill pill-tone-green">{{ m.commander_decision }}</span>
+                                        {% endif %}
+                                        {% if m.decision_order_number %}
+                                            <span class="muted tabular">คำสั่ง {{ m.decision_order_number }}{% if m.decision_order_date %} ({{ m.decision_order_date }}){% endif %}</span>
+                                        {% endif %}
+                                        {% if m.finished_date %}
+                                            <span class="muted tabular">· แล้วเสร็จ {{ m.finished_date }}</span>
+                                        {% endif %}
+                                    </div>
+                                    {{ workflow.finding(m.finding) }}
+                                </div>
+                                {% if m.committee_opinion or m.appointing_authority_opinion or m.offense_basis %}
+                                    <div class="inv-team-suspect-remark workflow-remarks">
+                                        {% if m.offense_basis %}<div><span class="inv-suspect-remarks-label">ฐานความผิด:</span> {{ m.offense_basis }}</div>{% endif %}
+                                        {% if m.committee_opinion %}<div><span class="inv-suspect-remarks-label">ความเห็นคณะกรรมการ:</span> {{ m.committee_opinion }}</div>{% endif %}
+                                        {% if m.appointing_authority_opinion %}<div><span class="inv-suspect-remarks-label">ความเห็นผู้มีอำนาจสั่งบรรจุ:</span> {{ m.appointing_authority_opinion }}</div>{% endif %}
+                                    </div>
+                                {% endif %}
+                            </div>
+                        {% endfor %}
+                    </div>
                 {% else %}
-                    ปุ่มสร้างถูกล็อกจนกว่าจะมีสำนวนสืบสวนที่ผ่านเกณฑ์ในเมนู 2
+                    <div class="inv-modal-empty inv-modal-empty-compact">
+                        <span class="pill workflow-neutral">ยังไม่มีรายชื่อผู้ถูกกล่าวหาในชุดสอบสวนนี้</span>
+                    </div>
                 {% endif %}
-            </span>
-            <div class="actions" style="margin-top:0">
-                <a class="btn gray" href="{{ path('inquiry_index') }}">ยกเลิก</a>
-                <button type="submit" class="btn green" id="inq-submit-btn"{{ not hasQualified ? ' disabled' : '' }}>ตรวจสอบและสร้างสำนวนสอบสวน</button>
-            </div>
+            </section>
+        {% endif %}
+
+        <section class="card intake-actions-bar">
+            {% if isView %}
+                <span class="save-help">โหมดอ่านอย่างเดียว — ไม่สามารถแก้ไขหรือบันทึกข้อมูลในหน้านี้ได้</span>
+                <div class="actions" style="margin-top:0">
+                    <a class="btn gray" href="{{ path('inquiry_index') }}">กลับทะเบียนสำนวนสอบสวน</a>
+                </div>
+            {% else %}
+                <span class="save-help">
+                    {% if hasQualified %}
+                        สร้างสำนวนสอบสวนได้เฉพาะจากสำนวนสืบสวนที่ผ่านเกณฑ์ด้านบนเท่านั้น
+                    {% else %}
+                        ปุ่มสร้างถูกล็อกจนกว่าจะมีสำนวนสืบสวนที่ผ่านเกณฑ์ในเมนู 2
+                    {% endif %}
+                </span>
+                <div class="actions" style="margin-top:0">
+                    <a class="btn gray" href="{{ path('inquiry_index') }}">ยกเลิก</a>
+                    <button type="submit" class="btn green" id="inq-submit-btn"{{ not hasQualified ? ' disabled' : '' }}>ตรวจสอบและสร้างสำนวนสอบสวน</button>
+                </div>
+            {% endif %}
         </section>
     </form>
 
     <script>
         (() => {
             const form = document.getElementById('inquiry-create-form');
+            const isReadonly = form?.dataset.readonly === '1';
             const summary = document.getElementById('inq-validation-summary');
             const previewResult = document.getElementById('inq-preview-result');
             const qualifiedList = document.getElementById('qualified-dossier-list');
             const teamsList = document.getElementById('inquiry-teams-list');
             const addTeamBtn = document.getElementById('add-inquiry-team-btn');
             const teamTemplate = document.getElementById('inquiry-team-template');
+
+            if (isReadonly && form) {
+                for (const el of form.querySelectorAll('input, select, textarea')) {
+                    el.disabled = true;
+                }
+                form.addEventListener('submit', (e) => e.preventDefault());
+                return;
+            }
 
             qualifiedList?.addEventListener('change', () => {
                 for (const item of qualifiedList.querySelectorAll('.case-picker-item')) {

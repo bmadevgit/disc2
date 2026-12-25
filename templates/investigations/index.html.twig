@@ -1,231 +1,1094 @@
 {% extends 'layout.html.twig' %}
 {% set methodLabels = constant('App\\Domain\\CaseFile\\InvestigationOptions::INVESTIGATION_METHODS') %}
 {% block title %}สำนวนสืบสวนทั้งหมด · สำนวนสืบสวน · BMA DCTS{% endblock %}
-{% block breadcrumb_parents %}<span class="breadcrumb-sep" aria-hidden="true">›</span><a href="{{ path('investigation_index') }}">สำนวนสืบสวน</a>{% endblock %}
-{% block breadcrumb %}สำนวนสืบสวนทั้งหมด{% endblock %}
-{% block page_title %}สำนวนสืบสวน — สำนวนสืบสวนทั้งหมด{% endblock %}
+{% block page_title %}สำนวนสืบสวน: สำนวนสืบสวนทั้งหมด{% endblock %}
 {% block nav_active %}investigation_index{% endblock %}
 {% block content %}
-    {% import 'workflow/macros.html.twig' as workflow %}
+    {% set csrfToken = csrf_token('disc2_form') %}
     {% set createdDossiers = savedDossiers ?? [] %}
-    {% set qualifiedTotal = dossiers|filter(d => d.qualified_for_inquiry)|length %}
+    {% set activeStatus = filters.status ?? '' %}
+    {% set baseFilterParams = {} %}
+    {% for k in ['q', 'date', 'date_from', 'date_to'] %}
+        {% if filters[k] is defined and filters[k] != '' %}
+            {% set baseFilterParams = baseFilterParams|merge({(k): filters[k]}) %}
+        {% endif %}
+    {% endfor %}
 
-    <section class="pipeline-kpi-grid" aria-label="สรุปสถานะสำนวนสืบสวน">
-        <div class="metric">
-            <span>สำนวนสืบสวนที่สร้างแล้ว</span>
-            <b class="tabular">{{ createdDossiers|length }}</b>
-        </div>
-        <div class="metric metric-info">
-            <span>ดำเนินการสืบสวน</span>
-            <b class="tabular">{{ createdDossiers|filter(d => d.action_type == 'conduct')|length }}</b>
-        </div>
-        <div class="metric metric-amber">
-            <span>ไม่ต้องดำเนินการสืบสวน</span>
-            <b class="tabular">{{ createdDossiers|filter(d => d.action_type == 'skip')|length }}</b>
-        </div>
-        <div class="metric metric-clear">
-            <span>พร้อมส่งต่อเมนู 3 (สอบสวน)</span>
-            <b class="tabular">{{ qualifiedTotal }}</b>
-        </div>
-    </section>
-
-    {% if createdDossiers|length > 0 %}
-        <section class="card">
-            <div class="card-header">
-                <div>
-                    <h2 class="section-title"><span class="title-accent" aria-hidden="true"></span>ทะเบียนสำนวนสืบสวนที่จัดทำในระบบ</h2>
-                    <p class="card-subtitle">คลิก “ดู / แก้ไขสำนวน” เพื่อปรับปรุงสถานะผู้ถูกกล่าวหา วิธีดำเนินการ หรือตรวจสอบประวัติการดำเนินการ (Audit Trail)</p>
-                </div>
-                <span class="pill workflow-neutral tabular">ทั้งหมด {{ createdDossiers|length }} สำนวน</span>
-            </div>
-
-            <div class="table-wrap">
-                <table>
-                    <thead>
-                        <tr>
-                            <th>รหัสสำนวนสืบสวน / ประเภท</th>
-                            <th>เรื่องที่เชื่อมโยง</th>
-                            <th>การระบุผู้ถูกกล่าวหา</th>
-                            <th>วิธีดำเนินการสืบสวน</th>
-                            <th>กำหนดเวลา / คำสั่ง</th>
-                            <th class="right">จัดการ</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for item in createdDossiers %}
-                            <tr>
-                                <td>
-                                    <b class="tabular">{{ item.dossier_code }}</b>
-                                    {% if item.dossier_definition %}
-                                        <div style="font-size:12.5px;color:#334155;margin-top:2px">{{ item.dossier_definition }}</div>
-                                    {% endif %}
-                                    {% if item.dossier_type %}
-                                        <div class="muted" style="font-size:12px">
-                                            {{ item.dossier_type }}{% if item.dossier_type_other %} ({{ item.dossier_type_other }}){% endif %}
-                                        </div>
-                                    {% endif %}
-                                </td>
-                                <td>
-                                    <div class="workflow-badges">
-                                        {% for lc in item.linked_cases %}
-                                            <span class="pill workflow-neutral tabular">{{ lc['เลขที่สำนวน'] ?: ('#' ~ lc.id) }}</span>
-                                        {% endfor %}
-                                    </div>
-                                </td>
-                                <td>
-                                    {% if item.suspect_mode == 'known' %}
-                                        <span class="pill workflow-clear">ทราบตัว ({{ item.suspect_count }} ราย)</span>
-                                        <div class="muted" style="font-size:12px;margin-top:3px">
-                                            {{ item.suspects|map(s => s.alias_name)|join(', ') }}
-                                        </div>
-                                    {% else %}
-                                        <span class="pill workflow-neutral">ยังไม่ทราบตัวผู้กระทำผิด</span>
-                                    {% endif %}
-                                </td>
-                                <td>
-                                    {% if item.action_type == 'skip' %}
-                                        <span class="pill workflow-warn">ไม่ต้องดำเนินการสืบสวน</span>
-                                        <div class="muted" style="font-size:12px;margin-top:3px">{{ item.skip_reason_category }}</div>
-                                    {% else %}
-                                        <span class="pill workflow-stage">ดำเนินการสืบสวน ({{ item.team_count ?: 1 }} ชุด)</span>
-                                        {% for t in item.teams %}
-                                            <div class="muted" style="font-size:12px;margin-top:3px">
-                                                <strong>{{ t.display_title }}</strong> · {{ t.method_label }}
-                                                {% if t.dossier_type_display %} · {{ t.dossier_type_display }}{% endif %}
-                                                {% if t.result_summary %}
-                                                    <div><span class="pill workflow-clear" style="margin-top:2px;font-size:11px">ผล: {{ t.result_summary }}</span></div>
-                                                {% endif %}
-                                            </div>
-                                        {% else %}
-                                            <div class="muted" style="font-size:12px;margin-top:3px">{{ methodLabels[item.investigation_method] ?? item.investigation_method }}</div>
-                                        {% endfor %}
-                                    {% endif %}
-                                </td>
-                                <td class="tabular">
-                                    {% if item.action_type == 'skip' %}
-                                        <span class="muted">งดสืบสวนตามระเบียบ</span>
-                                    {% elseif item.teams|length > 0 %}
-                                        {% for t in item.teams %}
-                                            <div style="margin-bottom:3px">
-                                                {% if t.order_number %}
-                                                    <span>{{ t.order_number }}</span>
-                                                    <div class="muted" style="font-size:11.5px">
-                                                        รวม {{ t.total_cumulative_days }} วัน{% if t.effective_due_date %} · ครบกำหนดล่าสุด {{ t.effective_due_date }}{% endif %}
-                                                    </div>
-                                                {% else %}
-                                                    <span>เริ่ม: {{ t.action_start_date ?: 'ยังไม่ระบุ' }}</span>
-                                                    {% if t.extension_days_total > 0 %}
-                                                        <div class="muted" style="font-size:11.5px">ขยายเพิ่ม {{ t.extension_days_total }} วัน{% if t.effective_due_date %} · ครบกำหนด {{ t.effective_due_date }}{% endif %}</div>
-                                                    {% endif %}
-                                                {% endif %}
-                                            </div>
-                                        {% endfor %}
-                                    {% elseif item.order_number %}
-                                        <div>คำสั่ง: {{ item.order_number }}</div>
-                                        <div class="muted" style="font-size:12px">
-                                            {% if item.due_date %}ครบกำหนด: {{ item.due_date }}{% else %}ระยะเวลา {{ item.duration_days }} วัน{% endif %}
-                                        </div>
-                                    {% else %}
-                                        <div>เริ่ม: {{ item.action_start_date ?: 'ยังไม่ระบุ' }}</div>
-                                    {% endif %}
-                                </td>
-                                <td class="right">
-                                    <div class="actions" style="justify-content:flex-end;margin-top:0">
-                                        <a class="btn small secondary" href="{{ path('investigation_edit', {id: item.dossier_id}) }}">{{ item.can_edit ? 'ดู / แก้ไขสำนวน' : 'ดูรายละเอียด' }}</a>
-                                        {% if item.action_type == 'skip' and item.primary_case_id and item.can_edit %}
-                                            <a class="btn small green" href="{{ path('inquiry_create') }}?from_case={{ item.primary_case_id }}">ส่งต่อเมนู 3</a>
-                                        {% endif %}
-                                    </div>
-                                </td>
-                            </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            </div>
-        </section>
+    {% if app.request.query.has('deleted') %}
+        <div class="notice">ลบสำนวนสืบสวนเรียบร้อยแล้ว</div>
     {% endif %}
+    <div id="inv-index-alert" class="notice danger" role="alert" hidden></div>
+
+    <section class="pipeline-kpi-grid inv-kpi-grid" aria-label="สรุปสถานะสำนวนสืบสวน">
+        <a
+            class="metric metric-link{{ activeStatus == '' ? ' is-active' }}"
+            href="{{ path('investigation_index', baseFilterParams) }}"
+            data-stat-card="total"
+            aria-current="{{ activeStatus == '' ? 'true' : 'false' }}"
+            aria-pressed="{{ activeStatus == '' ? 'true' : 'false' }}"
+        >
+            <span>สำนวนสืบสวนทั้งหมด</span>
+            <b class="tabular">{{ stats.total ?? 0 }}</b>
+        </a>
+        <a
+            class="metric metric-info metric-link{{ activeStatus == 'in_progress' ? ' is-active' }}"
+            href="{{ path('investigation_index', activeStatus == 'in_progress' ? baseFilterParams : baseFilterParams|merge({status : 'in_progress'})) }}"
+            data-stat-card="in_progress"
+            aria-current="{{ activeStatus == 'in_progress' ? 'true' : 'false' }}"
+            aria-pressed="{{ activeStatus == 'in_progress' ? 'true' : 'false' }}"
+        >
+            <span>อยู่ระหว่างการสืบสวน</span>
+            <b class="tabular">{{ stats.in_progress ?? 0 }}</b>
+        </a>
+        <a
+            class="metric metric-clear metric-link{{ activeStatus == 'closed' ? ' is-active' }}"
+            href="{{ path('investigation_index', activeStatus == 'closed' ? baseFilterParams : baseFilterParams|merge({status : 'closed'})) }}"
+            data-stat-card="closed"
+            aria-current="{{ activeStatus == 'closed' ? 'true' : 'false' }}"
+            aria-pressed="{{ activeStatus == 'closed' ? 'true' : 'false' }}"
+        >
+            <span>ยุติเรื่อง</span>
+            <b class="tabular">{{ stats.closed ?? 0 }}</b>
+        </a>
+        <a
+            class="metric metric-purple metric-link{{ activeStatus == 'forwarded' ? ' is-active' }}"
+            href="{{ path('investigation_index', activeStatus == 'forwarded' ? baseFilterParams : baseFilterParams|merge({status : 'forwarded'})) }}"
+            data-stat-card="forwarded"
+            aria-current="{{ activeStatus == 'forwarded' ? 'true' : 'false' }}"
+            aria-pressed="{{ activeStatus == 'forwarded' ? 'true' : 'false' }}"
+        >
+            <span>ส่งสอบสวน</span>
+            <b class="tabular">{{ stats.forwarded ?? 0 }}</b>
+        </a>
+    </section>
 
     <section class="card">
         <div class="card-header">
             <div>
-                <h2 class="section-title"><span class="title-accent" aria-hidden="true"></span>รายการเรื่องในขั้นสืบสวนข้อเท็จจริงตามขอบเขตสิทธิ์</h2>
-                <p class="card-subtitle">สำนวนที่มีผลสืบสวน “มีมูล” หรือ “ไม่ต้องดำเนินการสืบสวน” เท่านั้นที่สามารถส่งต่อเข้าสู่เมนู 3 (สำนวนสอบสวน) ได้</p>
+                <h2 class="section-title"><span class="title-accent" aria-hidden="true"></span>ทะเบียนสำนวนสืบสวนที่จัดทำในระบบ</h2>
+                <p class="card-subtitle">ค้นหาจากรหัสสำนวน รหัสเรื่อง หรือประเภทสำนวน และคลิกไอคอนเพื่อดูรายละเอียดผู้ถูกกล่าวหาหรือวิธีดำเนินการสืบสวน</p>
             </div>
-            <span class="pill workflow-neutral tabular">ทั้งหมด {{ dossiers|length }} เรื่อง</span>
+            <span class="pill workflow-neutral tabular">แสดง {{ createdDossiers|length }} สำนวน</span>
+        </div>
+
+        <div class="card-soft">
+            <form method="get" action="{{ path('investigation_index') }}" class="grid workflow-filters case-filter-bar">
+                {% if activeStatus != '' %}
+                    <input type="hidden" name="status" value="{{ activeStatus }}">
+                {% endif %}
+                <div>
+                    <label>ค้นหา
+                        <input
+                            type="search"
+                            name="q"
+                            value="{{ filters.q ?? '' }}"
+                            placeholder="รหัสสำนวน รหัสเรื่อง นิยาม หรือประเภทสำนวน"
+                        ></label>
+                </div>
+                <div>
+                    <label>วันที่
+                        <select name="date">
+                            <option value="">ทั้งหมด (วันเริ่มนับ / วันครบกำหนด / วันยุติหรือส่งสอบสวน)</option>
+                            {% for value, choice in options.date ?? {} %}
+                                <option value="{{ value }}" {{ (filters.date ?? '') == value ? 'selected' : '' }}>{{ choice }}</option>
+                            {% endfor %}
+                        </select>
+                    </label>
+                </div>
+                <div>
+                    <label>ตั้งแต่วันที่
+                        <input
+                            type="date"
+                            name="date_from"
+                            value="{{ filters.date_from ?? '' }}"
+                            data-filter-date-from
+                        ></label>
+                </div>
+                <div>
+                    <label>ถึงวันที่
+                        <input
+                            type="date"
+                            name="date_to"
+                            value="{{ filters.date_to ?? '' }}"
+                            data-filter-date-to
+                        ></label>
+                </div>
+                <div class="actions case-filter-actions">
+                    <button
+                        type="submit"
+                        class="icon-action-btn icon-filter-btn tone-save"
+                        aria-label="ค้นหา"
+                        title="ค้นหา"
+                        data-tooltip="ค้นหา"
+                    >
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <circle cx="11" cy="11" r="8"/>
+                            <path d="m21 21-4.3-4.3"/>
+                        </svg>
+                    </button>
+                    <a
+                        class="icon-action-btn icon-filter-btn tone-neutral"
+                        href="{{ path('investigation_index') }}"
+                        aria-label="ล้างตัวกรอง"
+                        title="ล้างตัวกรอง"
+                        data-tooltip="ล้างตัวกรอง"
+                    >
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
+                            <path d="M3 3v5h5"/>
+                        </svg>
+                    </a>
+                </div>
+            </form>
         </div>
 
         <div class="table-wrap">
-            <table>
+            <table id="inv-dossiers-table">
                 <thead>
                     <tr>
-                        <th>เลขที่สำนวน / เรื่อง</th>
-                        <th>หน่วยงาน</th>
-                        <th>แนวทางดำเนินการ</th>
-                        <th>กำหนดเวลา (SLA)</th>
-                        <th>ผู้ถูกกล่าวหา</th>
-                        <th>ผลสืบสวน / สิทธิ์ส่งต่อเมนู 3</th>
+                        <th>รหัส</th>
+                        <th>ประเภทสำนวน</th>
+                        <th>จำนวนผู้ถูกกล่าวหา</th>
+                        <th>วิธีดำเนินการสืบสวน</th>
+                        <th>ระยะเวลา</th>
                         <th class="right">จัดการ</th>
                     </tr>
                 </thead>
                 <tbody>
-                    {% for d in dossiers %}
-                        <tr>
-                            <td>
-                                <b>{{ d.case_number }}</b>
-                                <div class="muted" style="font-size:12px">{{ d.case_type }}</div>
-                            </td>
-                            <td>{{ d.unit }}</td>
-                            <td>
-                                {% if d.action_mode == 'skip' %}
-                                    <span class="pill workflow-warn">3.2 ไม่ต้องสืบสวน</span>
-                                {% else %}
-                                    <span class="pill workflow-stage">3.1 ดำเนินการสืบสวน</span>
-                                {% endif %}
-                            </td>
+                    {% for item in createdDossiers %}
+                        {% set dossierCode = item.dossier_code %}
+                        <tr
+                            data-dossier-id="{{ item.dossier_id }}"
+                            data-dossier-code="{{ dossierCode }}"
+                            data-dossier-status="{{ item.is_forwarded ? 'forwarded' : (item.is_closed ? 'closed' : (item.is_skipped ? 'skip' : 'in_progress')) }}"
+                        >
                             <td class="tabular">
-                                {% if d.action_mode == 'skip' %}
-                                    <span class="muted">ข้ามขั้นตอนสืบสวน</span>
-                                {% else %}
-                                    <div>เริ่ม: {{ d.start_date ?: 'ยังไม่ระบุ' }}</div>
-                                    <div class="muted" style="font-size:12px">ครบกำหนด ({{ d.duration_days }} วัน): {{ d.due_date ?: 'ยังไม่ระบุ' }}</div>
-                                {% endif %}
-                            </td>
-                            <td class="tabular">
-                                {% if d.subject_count %}
-                                    <a href="{{ path('subject_detail', {case_id: d.case_id}) }}">{{ d.subject_count }} ราย</a>
-                                {% else %}
-                                    <span class="pill workflow-neutral">ยังไม่ระบุรายบุคคล</span>
+                                <b>{{ dossierCode }}</b>
+                                {% if item.linked_cases|length > 0 %}
+                                    <div class="case-dossier-links">
+                                        {% for lc in item.linked_cases %}
+                                            {% set lcCode = lc['เลขที่สำนวน'] ?: ('#' ~ lc.id) %}
+                                            <a
+                                                class="dossier-code-link is-case tabular"
+                                                href="{{ path('case_intake_view', {id: lc.id, mode: 'view'}) }}"
+                                                title="ดูข้อมูลเรื่อง {{ lcCode }}{{ lc.preliminary_allegation ? ' · ' ~ lc.preliminary_allegation : '' }}"
+                                                aria-label="ดูข้อมูลเรื่อง {{ lcCode }}"
+                                            >{{ lcCode }}</a>
+                                        {% endfor %}
+                                    </div>
                                 {% endif %}
                             </td>
                             <td>
-                                <div class="workflow-badges">
-                                    {% for finding, count in d.counts %}
-                                        {{ workflow.finding(finding, ' ' ~ count ~ ' ราย') }}
-                                    {% endfor %}
-                                    {% if d.qualified_for_inquiry %}
-                                        <span class="pill workflow-clear">พร้อมส่งต่อเมนู 3</span>
+                                {% if item.dossier_types is defined and item.dossier_types|length > 0 %}
+                                    <div class="inv-type-list">
+                                        {% for dtype in item.dossier_types %}
+                                            <div class="inv-type-item">{{ dtype }}</div>
+                                        {% endfor %}
+                                    </div>
+                                {% else %}
+                                    <span class="muted">-</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                <div class="inv-cell-summary">
+                                    {% if item.suspect_mode == 'known' and item.suspect_count > 0 %}
+                                        <span class="pill workflow-clear tabular">{{ item.suspect_count }} ราย</span>
                                     {% else %}
-                                        <span class="pill workflow-neutral">รอผลมีมูล</span>
+                                        <span class="pill workflow-neutral">ยังไม่ทราบตัว</span>
                                     {% endif %}
+                                    <button
+                                        type="button"
+                                        class="icon-action-btn icon-inline-view"
+                                        data-open-suspects-modal="{{ item.dossier_id }}"
+                                        data-dossier-code="{{ dossierCode }}"
+                                        title="ดูรายชื่อและสถานะผู้ถูกกล่าวหาล่าสุด"
+                                        aria-label="ดูรายชื่อและสถานะผู้ถูกกล่าวหาล่าสุดของ {{ dossierCode }}"
+                                        data-tooltip="ดูผู้ถูกกล่าวหา"
+                                    >
+                                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/>
+                                            <circle cx="12" cy="12" r="3"/>
+                                        </svg>
+                                    </button>
                                 </div>
                             </td>
+                            <td>
+                                <div class="inv-cell-summary">
+                                    {% if item.action_type == 'skip' %}
+                                        <span class="pill workflow-warn">ไม่ต้องดำเนินการสืบสวน</span>
+                                    {% else %}
+                                        <span class="pill workflow-stage tabular">ดำเนินการสืบสวน ({{ item.team_count ?: 1 }} ชุด)</span>
+                                    {% endif %}
+                                    {% set linkedCaseLabels = [] %}
+                                    {% for lc in item.linked_cases %}
+                                        {% set linkedCaseLabels = linkedCaseLabels|merge([lc['เลขที่สำนวน'] ?: ('#' ~ lc.id)]) %}
+                                    {% endfor %}
+                                    <button
+                                        type="button"
+                                        class="icon-action-btn icon-inline-view"
+                                        data-open-method-modal="{{ item.dossier_id }}"
+                                        data-dossier-code="{{ dossierCode }}"
+                                        data-linked-cases="{{ linkedCaseLabels|join(', ') }}"
+                                        title="ดูรายละเอียดวิธีดำเนินการสืบสวน"
+                                        aria-label="ดูรายละเอียดวิธีดำเนินการสืบสวนของ {{ dossierCode }}"
+                                        data-tooltip="ดูวิธีดำเนินการ"
+                                    >
+                                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/>
+                                            <circle cx="12" cy="12" r="3"/>
+                                        </svg>
+                                    </button>
+                                </div>
+                            </td>
+                            <td class="tabular">
+                                {% if item.action_type == 'skip' and not item.is_forwarded and not item.is_closed %}
+                                    <span class="muted">-</span>
+                                    <div class="muted inv-due-date">งดสืบสวนตามระเบียบ</div>
+                                {% elseif item.is_forwarded or item.is_closed %}
+                                    {% if item.elapsed_days is not null %}
+                                        <div>
+                                            <span class="pill pill-tone-green tabular">{{ item.elapsed_label }}</span>
+                                        </div>
+                                    {% else %}
+                                        <span class="muted">-</span>
+                                    {% endif %}
+                                    {% if item.completed_label %}
+                                        <div class="muted inv-due-date">
+                                            {{ item.completed_label }}{% if item.completed_date %}: {{ item.completed_date }}{% endif %}
+                                        </div>
+                                    {% endif %}
+                                {% elseif item.remaining_days is not null %}
+                                    {% set tone = item.remaining_days < 0 ? 'red' : (item.remaining_days <= 3 ? 'amber' : 'blue') %}
+                                    <div>
+                                        <span class="pill pill-tone-{{ tone }} tabular">{{ item.remaining_label }}</span>
+                                    </div>
+                                    {% if item.latest_due_date %}
+                                        <div class="muted inv-due-date">ครบกำหนด: {{ item.latest_due_date }}</div>
+                                    {% endif %}
+                                {% else %}
+                                    <span class="muted">-</span>
+                                    {% if item.latest_due_date %}
+                                        <div class="muted inv-due-date">ครบกำหนด: {{ item.latest_due_date }}</div>
+                                    {% endif %}
+                                {% endif %}
+                            </td>
                             <td class="right">
-                                <div class="actions" style="justify-content:flex-end;margin-top:0">
-                                    <a class="btn small secondary" href="{{ path('case_detail', {id: d.case_id, page: 2}) }}">เปิดหน้าสืบสวน</a>
-                                    {% if d.qualified_for_inquiry and d.can_edit %}
-                                        <a class="btn small green" href="{{ path('inquiry_create') }}?from_case={{ d.case_id }}">ส่งต่อเมนู 3</a>
+                                <div class="role-row-actions">
+                                    <a
+                                        class="icon-action-btn"
+                                        href="{{ path('investigation_edit', {id: item.dossier_id, mode: 'view'}) }}"
+                                        title="ดูรายละเอียด"
+                                        aria-label="ดูรายละเอียดสำนวนสืบสวน {{ dossierCode }}"
+                                        data-tooltip="ดูรายละเอียด"
+                                    >
+                                        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/>
+                                            <circle cx="12" cy="12" r="3"/>
+                                        </svg>
+                                    </a>
+                                    {% if item.can_modify ?? false %}
+                                        <a
+                                            class="icon-action-btn tone-warn"
+                                            href="{{ path('investigation_edit', {id: item.dossier_id}) }}"
+                                            title="แก้ไข"
+                                            aria-label="แก้ไขสำนวนสืบสวน {{ dossierCode }}"
+                                            data-tooltip="แก้ไข"
+                                        >
+                                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                <path d="M12 20h9"/>
+                                                <path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"/>
+                                            </svg>
+                                        </a>
+                                        <form
+                                            method="post"
+                                            action="{{ path('investigation_delete', {id: item.dossier_id}) }}"
+                                            class="inline-action-form"
+                                            data-dossier-delete-form
+                                            data-confirm-message="ยืนยันการลบสำนวนสืบสวน {{ dossierCode }} หรือไม่? การลบจะไม่สามารถกู้คืนได้"
+                                        >
+                                            <input type="hidden" name="csrf" value="{{ csrfToken }}">
+                                            <button
+                                                type="submit"
+                                                class="icon-action-btn tone-danger"
+                                                title="ลบ"
+                                                aria-label="ลบสำนวนสืบสวน {{ dossierCode }}"
+                                                data-tooltip="ลบ"
+                                            >
+                                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                    <polyline points="3 6 5 6 21 6"/>
+                                                    <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
+                                                    <line x1="10" y1="11" x2="10" y2="17"/>
+                                                    <line x1="14" y1="11" x2="14" y2="17"/>
+                                                </svg>
+                                            </button>
+                                        </form>
                                     {% endif %}
                                 </div>
                             </td>
                         </tr>
                     {% endfor %}
-                    {% if not dossiers %}
+                    {% if not createdDossiers %}
                         <tr>
-                            <td colspan="7" class="muted" style="text-align:center;padding:28px 16px">ยังไม่มีสำนวนสืบสวนในขอบเขตสิทธิ์ — กดปุ่ม “2.2 สร้างสำนวนสืบสวน” เพื่อรวมเรื่องจากเมนู 1</td>
+                            <td colspan="6" class="muted" style="text-align:center;padding:28px 16px">
+                                {% if (stats.total ?? 0) > 0 %}
+                                    ไม่พบสำนวนสืบสวนที่ตรงกับการค้นหา
+                                {% else %}
+                                    ยังไม่มีสำนวนสืบสวนในขอบเขตสิทธิ์ — กดเมนู “สร้างสำนวนสืบสวน” เพื่อจัดทำสำนวนใหม่
+                                {% endif %}
+                            </td>
                         </tr>
                     {% endif %}
                 </tbody>
             </table>
         </div>
     </section>
+
+    {% if createdDossiers|length > 0 %}
+        {# Server-rendered read-only modal panels per dossier #}
+        <div hidden aria-hidden="true">
+            {% for item in createdDossiers %}
+                <div data-inv-suspects-panel="{{ item.dossier_id }}">
+                    {% if item.suspect_mode == 'known' and item.suspects|length > 0 %}
+                        <div class="table-wrap">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th>ลำดับ</th>
+                                        <th>ชื่อสมมติ / นามแฝง</th>
+                                        <th>กลุ่ม / ประเภทบุคลากร</th>
+                                        <th>สถานะปัจจุบัน</th>
+                                        <th>หมายเหตุ</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for s in item.suspects %}
+                                        <tr>
+                                            <td class="tabular">{{ loop.index }}</td>
+                                            <td><strong>{{ s.alias_name ?: '-' }}</strong></td>
+                                            <td>
+                                                {% if s.personnel_group ?? '' %}
+                                                    <div class="muted" style="font-size:11.5px">{{ s.personnel_group }}</div>
+                                                {% endif %}
+                                                <div>{{ s.personnel_type ?: 'ยังไม่ระบุ' }}</div>
+                                                {% if s.personnel_detail ?? '' %}
+                                                    <div class="muted" style="font-size:12px">{{ s.personnel_detail }}</div>
+                                                {% endif %}
+                                            </td>
+                                            <td>
+                                                <span class="pill workflow-neutral">{{ s.current_status ?: 'ยังไม่ทราบสถานภาพ' }}</span>
+                                            </td>
+                                            <td class="workflow-remarks">{{ s.remarks ?: '-' }}</td>
+                                        </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    {% else %}
+                        <div class="inv-modal-empty">
+                            <span class="pill workflow-neutral">ยังไม่ทราบตัวผู้กระทำผิด</span>
+                            <p class="muted" style="margin:8px 0 0">ยังไม่มีรายชื่อผู้ถูกกล่าวหาในสำนวนสืบสวนนี้</p>
+                        </div>
+                    {% endif %}
+                </div>
+
+                <div data-inv-method-panel="{{ item.dossier_id }}">
+                    {% if item.dossier_definition %}
+                        <div class="inv-modal-summary-box">
+                            <span class="inv-modal-summary-label">นิยาม / สรุปสำนวนสืบสวน</span>
+                            <div class="inv-modal-summary-text"><strong>{{ item.dossier_definition }}</strong></div>
+                        </div>
+                    {% endif %}
+
+                    {# Compact KPI / summary strip #}
+                    <div class="inv-modal-kpi-strip" role="region" aria-label="สรุปข้อมูลสำคัญของสำนวนสืบสวน">
+                        <div class="inv-modal-kpi-card" data-modal-kpi="teams">
+                            <div class="inv-modal-kpi-label">จำนวนสำนวนสืบสวน</div>
+                            <div class="inv-modal-kpi-main">
+                                {% if item.is_skipped %}
+                                    <strong class="inv-modal-kpi-value muted tabular">0 ชุด</strong>
+                                {% else %}
+                                    <strong class="inv-modal-kpi-value tabular">{{ item.team_count ?: 1 }} ชุด</strong>
+                                {% endif %}
+                            </div>
+                            <div class="inv-modal-kpi-sub muted">
+                                {% if item.is_skipped %}
+                                    ไม่ต้องดำเนินการสืบสวน · {{ item.status_label }}
+                                {% else %}
+                                    ดำเนินการสืบสวน · {{ item.status_label }}
+                                {% endif %}
+                            </div>
+                        </div>
+
+                        <div class="inv-modal-kpi-card" data-modal-kpi="duration">
+                            <div class="inv-modal-kpi-label">ระยะเวลา</div>
+                            <div class="inv-modal-kpi-main">
+                                {% if item.is_skipped and not item.is_forwarded and not item.is_closed %}
+                                    <strong class="inv-modal-kpi-value muted">-</strong>
+                                {% elseif item.is_forwarded or item.is_closed %}
+                                    {% if item.elapsed_days is not null %}
+                                        <span class="pill pill-tone-green tabular">{{ item.elapsed_label }}</span>
+                                    {% else %}
+                                        <strong class="inv-modal-kpi-value muted">-</strong>
+                                    {% endif %}
+                                {% else %}
+                                    <div class="inv-duration-pills">
+                                        {% if item.elapsed_days is not null %}
+                                            <span class="pill workflow-neutral tabular">{{ item.elapsed_label }}</span>
+                                        {% endif %}
+                                        {% if item.remaining_days is not null %}
+                                            <span class="pill pill-tone-{{ item.duration_pill_tone ?? 'blue' }} tabular">{{ item.remaining_label }}</span>
+                                        {% endif %}
+                                        {% if item.elapsed_days is null and item.remaining_days is null %}
+                                            <strong class="inv-modal-kpi-value muted">-</strong>
+                                        {% endif %}
+                                    </div>
+                                {% endif %}
+                            </div>
+                            <div class="inv-modal-kpi-sub muted tabular">
+                                {% if item.is_skipped and not item.is_forwarded and not item.is_closed %}
+                                    งดสืบสวนตามระเบียบ{% if item.skip_reason_category %} · {{ item.skip_reason_category }}{% endif %}
+                                {% elseif item.is_forwarded or item.is_closed %}
+                                    {{ item.completed_label }}{% if item.completed_date %}: {{ item.completed_date }}{% endif %}
+                                {% elseif item.latest_due_date %}
+                                    ครบกำหนด: {{ item.latest_due_date }}
+                                {% elseif item.start_date %}
+                                    เริ่มดำเนินการ: {{ item.start_date }}
+                                {% else %}
+                                    ยังไม่ระบุวันครบกำหนด
+                                {% endif %}
+                            </div>
+                        </div>
+
+                        <div class="inv-modal-kpi-card" data-modal-kpi="status">
+                            <div class="inv-modal-kpi-label">สถานะสำนวน</div>
+                            <div class="inv-modal-kpi-main">
+                                <span class="pill {{ item.status_pill_class ?? 'workflow-neutral' }}">{{ item.status_label }}</span>
+                            </div>
+                            <div class="inv-modal-kpi-sub muted tabular">
+                                {% if item.suspect_mode == 'known' and item.suspect_count > 0 %}
+                                    ผู้ถูกกล่าวหา {{ item.suspect_count }} ราย
+                                {% else %}
+                                    ยังไม่ทราบตัวผู้กระทำผิด
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+
+                    {% if item.action_type == 'skip' %}
+                        <section class="modal-section inv-team-detail-card" style="margin-bottom:0" data-modal-section="skip">
+                            <div class="inv-team-detail-head">
+                                <h3 class="modal-section-title" style="margin:0">ไม่ต้องดำเนินการสืบสวน (งดสืบสวนตามระเบียบ)</h3>
+                                <span class="pill pill-tone-amber">งดสืบสวนตามระเบียบ</span>
+                            </div>
+                            <dl class="meta-grid inv-team-meta-grid">
+                                <div class="meta-item">
+                                    <dt>เหตุผลในการงดสืบสวน</dt>
+                                    <dd>{{ item.skip_reason_category ?: '-' }}</dd>
+                                </div>
+                                <div class="meta-item">
+                                    <dt>เอกสารอ้างอิง</dt>
+                                    <dd>{{ item.skip_reference_doc ?: '-' }}</dd>
+                                </div>
+                                <div class="meta-item">
+                                    <dt>ระยะเวลาที่ใช้ / ระยะเวลาคงเหลือ</dt>
+                                    <dd class="tabular">
+                                        {% if item.is_forwarded or item.is_closed %}
+                                            {% if item.elapsed_days is not null %}
+                                                <span class="pill pill-tone-green tabular">{{ item.elapsed_label }}</span>
+                                            {% else %}
+                                                <span class="muted">-</span>
+                                            {% endif %}
+                                            {% if item.completed_label %}
+                                                <div class="inv-meta-subline muted">{{ item.completed_label }}{% if item.completed_date %}: {{ item.completed_date }}{% endif %}</div>
+                                            {% endif %}
+                                        {% else %}
+                                            <span>-</span>
+                                            <div class="inv-meta-subline muted">งดสืบสวนตามระเบียบ{% if item.skip_reason_category %} · {{ item.skip_reason_category }}{% endif %}</div>
+                                        {% endif %}
+                                    </dd>
+                                </div>
+                                <div class="meta-item">
+                                    <dt>สถานะการดำเนินการ</dt>
+                                    <dd><span class="pill {{ item.status_pill_class ?? 'pill-tone-amber' }}">{{ item.status_label }}</span></dd>
+                                </div>
+                                <div class="meta-item is-full">
+                                    <dt>รายละเอียดเพิ่มเติม</dt>
+                                    <dd class="workflow-remarks">{{ item.skip_reason_detail ?: '-' }}</dd>
+                                </div>
+                            </dl>
+                        </section>
+                    {% elseif item.teams|length > 0 %}
+                        {% if item.teams|length > 1 %}
+                            <div class="inv-team-accordion-toolbar">
+                                <span class="muted tabular" style="font-size:12.5px">ชุดสืบสวนทั้งหมด {{ item.teams|length }} ชุด (คลิกหัวข้อเพื่อเปิดหรือย่อ)</span>
+                                <button
+                                    type="button"
+                                    class="btn small gray inv-team-toggle-all"
+                                    data-toggle-all-teams
+                                    aria-expanded="false"
+                                >ขยายทั้งหมด</button>
+                            </div>
+                        {% endif %}
+                        {% for t in item.teams %}
+                            {% set td = t.duration ?? {} %}
+                            <details
+                                class="modal-section inv-team-detail-card inv-team-accordion"
+                                data-modal-team-id="{{ t.id }}"
+                                {% if loop.first %}open{% endif %}
+                            >
+                                <summary class="inv-team-accordion-summary">
+                                    <div class="inv-team-detail-title-group">
+                                        <span class="inv-team-accordion-title">{{ t.display_title }}</span>
+                                        <span class="pill workflow-stage">{{ t.method_label }}</span>
+                                    </div>
+                                    <div class="inv-team-accordion-right">
+                                        {% if td.state is defined and td.state in ['closed', 'forwarded'] %}
+                                            {% if td.elapsed_days is not null %}
+                                                <span class="pill pill-tone-green tabular">{{ td.elapsed_label }}</span>
+                                            {% else %}
+                                                <span class="pill pill-tone-green">{{ td.completed_label }}</span>
+                                            {% endif %}
+                                        {% elseif td.remaining_days is defined and td.remaining_days is not null %}
+                                            <span class="pill pill-tone-{{ td.pill_tone ?? 'blue' }} tabular">{{ td.remaining_label }}</span>
+                                        {% else %}
+                                            <span class="pill workflow-neutral">ยังไม่กำหนดวันครบกำหนด</span>
+                                        {% endif %}
+                                        <span class="inv-team-accordion-chevron" aria-hidden="true">
+                                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                                                <polyline points="6 9 12 15 18 9"/>
+                                            </svg>
+                                        </span>
+                                    </div>
+                                </summary>
+                                <div class="inv-team-accordion-body">
+                                    <dl class="meta-grid inv-team-meta-grid">
+                                        <div class="meta-item">
+                                            <dt>ประเภทสำนวน</dt>
+                                            <dd>{{ t.dossier_type_display ?: '-' }}</dd>
+                                        </div>
+                                        <div class="meta-item">
+                                            <dt>คำสั่ง / วันที่เริ่ม</dt>
+                                            <dd class="tabular">
+                                                {% if t.order_number %}
+                                                    คำสั่ง {{ t.order_number }}{% if t.order_date %} (ลงวันที่ {{ t.order_date }}){% endif %}
+                                                {% elseif t.action_start_date %}
+                                                    เริ่มดำเนินการ {{ t.action_start_date }}
+                                                {% elseif t.count_start_date %}
+                                                    วันเริ่มนับ {{ t.count_start_date }}
+                                                {% else %}
+                                                    -
+                                                {% endif %}
+                                                {% if t.count_start_date and (t.order_number or t.action_start_date) %}
+                                                    <div class="inv-meta-subline muted">วันเริ่มนับ: {{ t.count_start_date }}</div>
+                                                {% endif %}
+                                            </dd>
+                                        </div>
+                                        <div class="meta-item">
+                                            <dt>ระยะเวลาดำเนินการ · ครบกำหนดล่าสุด</dt>
+                                            <dd class="tabular">
+                                                {% if t.total_cumulative_days > 0 %}
+                                                    รวม {{ t.total_cumulative_days }} วัน{% if t.extension_days_total > 0 %} (ขยายเพิ่ม {{ t.extension_days_total }} วัน){% endif %}
+                                                {% else %}
+                                                    -
+                                                {% endif %}
+                                                <div class="inv-meta-subline muted">
+                                                    {% if t.effective_due_date %}
+                                                        ครบกำหนดล่าสุด: {{ t.effective_due_date }}
+                                                    {% else %}
+                                                        ยังไม่ระบุวันครบกำหนด
+                                                    {% endif %}
+                                                </div>
+                                            </dd>
+                                        </div>
+                                        <div class="meta-item" data-team-duration-breakdown>
+                                            <dt>ระยะเวลาที่ใช้ / ระยะเวลาคงเหลือ</dt>
+                                            <dd class="tabular">
+                                                {% if td.state is defined and td.state in ['closed', 'forwarded'] %}
+                                                    {% if td.elapsed_days is not null %}
+                                                        <span class="pill pill-tone-green tabular">{{ td.elapsed_label }}</span>
+                                                    {% else %}
+                                                        <span class="muted">-</span>
+                                                    {% endif %}
+                                                    {% if td.completed_label %}
+                                                        <div class="inv-meta-subline muted">{{ td.completed_label }}{% if td.completed_date %}: {{ td.completed_date }}{% endif %}</div>
+                                                    {% endif %}
+                                                {% else %}
+                                                    <div class="inv-duration-pills">
+                                                        {% if td.elapsed_days is defined and td.elapsed_days is not null %}
+                                                            <span class="pill workflow-neutral tabular">{{ td.elapsed_label }}</span>
+                                                        {% endif %}
+                                                        {% if td.remaining_days is defined and td.remaining_days is not null %}
+                                                            <span class="pill pill-tone-{{ td.pill_tone ?? 'blue' }} tabular">{{ td.remaining_label }}</span>
+                                                        {% endif %}
+                                                        {% if (td.elapsed_days is not defined or td.elapsed_days is null) and (td.remaining_days is not defined or td.remaining_days is null) %}
+                                                            <span class="muted">-</span>
+                                                        {% endif %}
+                                                    </div>
+                                                    {% if td.due_date ?? '' %}
+                                                        <div class="inv-meta-subline muted">ครบกำหนด: {{ td.due_date }}</div>
+                                                    {% endif %}
+                                                {% endif %}
+                                            </dd>
+                                        </div>
+                                        {% if t.action_remarks %}
+                                            <div class="meta-item is-full">
+                                                <dt>หมายเหตุการดำเนินการ</dt>
+                                                <dd class="workflow-remarks">{{ t.action_remarks }}</dd>
+                                            </div>
+                                        {% endif %}
+                                    </dl>
+
+                                    <div class="inv-modal-subblock" data-team-suspects>
+                                        <div class="inv-modal-subtitle">
+                                            ผู้ถูกกล่าวหาในขอบเขตชุดสืบสวนนี้{% if item.suspect_mode == 'known' and (t.assigned_suspects ?? [])|length > 0 %} ({{ t.assigned_suspects|length }} ราย){% endif %}
+                                        </div>
+                                        {% if item.suspect_mode == 'known' and (t.assigned_suspects ?? [])|length > 0 %}
+                                            <div class="inv-team-suspect-list">
+                                                {% for ts in t.assigned_suspects %}
+                                                    <div class="inv-team-suspect-row">
+                                                        <div class="inv-team-suspect-main">
+                                                            <div class="inv-team-suspect-info">
+                                                                <strong>{{ ts.alias_name ?: '-' }}</strong>
+                                                                <span class="muted">
+                                                                    {% if ts.personnel_group ?? '' %}
+                                                                        {{ ts.personnel_group }} · {{ ts.personnel_type ?: 'ยังไม่ระบุ' }}
+                                                                    {% else %}
+                                                                        {{ ts.personnel_type ?: 'ยังไม่ระบุ' }}
+                                                                    {% endif %}
+                                                                    {% if ts.personnel_detail ?? '' %}
+                                                                        ({{ ts.personnel_detail }})
+                                                                    {% endif %}
+                                                                </span>
+                                                            </div>
+                                                            <span class="pill {{ ts.status_pill_class ?? 'workflow-neutral' }}">{{ ts.current_status ?: 'ยังไม่ทราบสถานภาพ' }}</span>
+                                                        </div>
+                                                        {% if ts.remarks %}
+                                                            <div class="inv-team-suspect-remark workflow-remarks">
+                                                                <span class="inv-suspect-remarks-label">หมายเหตุ:</span> {{ ts.remarks }}
+                                                            </div>
+                                                        {% endif %}
+                                                    </div>
+                                                {% endfor %}
+                                            </div>
+                                        {% elseif item.suspect_mode == 'known' %}
+                                            <div class="muted" style="font-size:12.5px">ยังไม่ได้ระบุผู้ถูกกล่าวหาเฉพาะชุดสืบสวนนี้</div>
+                                        {% else %}
+                                            <div class="inv-team-suspect-empty">
+                                                <span class="pill workflow-neutral">ยังไม่ทราบตัวผู้กระทำผิด</span>
+                                                <span class="muted" style="font-size:12.5px">ยังไม่มีรายชื่อผู้ถูกกล่าวหาในสำนวนสืบสวนนี้</span>
+                                            </div>
+                                        {% endif %}
+                                    </div>
+
+                                    {% if t.extensions|length > 0 %}
+                                        <div class="inv-modal-subblock">
+                                            <div class="inv-modal-subtitle">การขยายระยะเวลา ({{ t.extensions|length }} ครั้ง)</div>
+                                            <ul class="inv-modal-list">
+                                                {% for ext in t.extensions %}
+                                                    <li class="tabular">
+                                                        ครั้งที่ {{ ext.extension_no }}: เพิ่ม {{ ext.additional_days }} วัน
+                                                        {% if ext.new_due_date %} · ครบกำหนดใหม่ {{ ext.new_due_date }}{% endif %}
+                                                        {% if ext.approval_doc_number %} · หนังสือ {{ ext.approval_doc_number }}{% endif %}
+                                                        {% if ext.reason %} · {{ ext.reason }}{% endif %}
+                                                    </li>
+                                                {% endfor %}
+                                            </ul>
+                                        </div>
+                                    {% endif %}
+
+                                    {% if t.has_result %}
+                                        {% set res = t.result %}
+                                        {% set hasReportDoc = res.report_doc_number or res.report_doc_date %}
+                                        {% set hasDirectiveDoc = res.directive_doc_number or res.directive_date %}
+                                        <div class="inv-modal-subblock">
+                                            <div class="inv-modal-subtitle">ผลการสืบสวนและการพิจารณา</div>
+                                            <dl class="meta-grid inv-team-meta-grid">
+                                                <div class="meta-item">
+                                                    <dt>ผลรายงานการสืบสวน</dt>
+                                                    <dd>
+                                                        {% if res.report_outcome %}
+                                                            {{ res.report_outcome }}{% if res.report_severity %} ({{ res.report_severity }}){% endif %}{% if res.report_outcome_other %} : {{ res.report_outcome_other }}{% endif %}
+                                                        {% else %}
+                                                            -
+                                                        {% endif %}
+                                                    </dd>
+                                                </div>
+                                                <div class="meta-item">
+                                                    <dt>การพิจารณาของผู้สั่งแต่งตั้ง</dt>
+                                                    <dd>
+                                                        {% if res.commander_decision %}
+                                                            {{ res.commander_decision }}{% if res.commander_decision_other %} : {{ res.commander_decision_other }}{% endif %}
+                                                        {% else %}
+                                                            -
+                                                        {% endif %}
+                                                    </dd>
+                                                </div>
+                                                {% if hasReportDoc %}
+                                                    <div class="meta-item{{ not hasDirectiveDoc ? ' is-full' : '' }}">
+                                                        <dt>หนังสือรายงานผล</dt>
+                                                        <dd class="tabular">{{ res.report_doc_number ?: '-' }}{% if res.report_doc_date %} ({{ res.report_doc_date }}){% endif %}</dd>
+                                                    </div>
+                                                {% endif %}
+                                                {% if hasDirectiveDoc %}
+                                                    <div class="meta-item{{ not hasReportDoc ? ' is-full' : '' }}">
+                                                        <dt>หนังสือสั่งการ</dt>
+                                                        <dd class="tabular">{{ res.directive_doc_number ?: '-' }}{% if res.directive_date %} ({{ res.directive_date }}){% endif %}</dd>
+                                                    </div>
+                                                {% endif %}
+                                            </dl>
+                                            {% if res.items|length > 0 %}
+                                                <ul class="inv-modal-list" style="margin-top:8px">
+                                                    {% for ri in res.items %}
+                                                        <li>
+                                                            รายการที่ {{ ri.item_no }}{% if (ri.suspect_names ?? [])|length > 0 %} ({{ ri.suspect_names|join(', ') }}){% endif %}:
+                                                            ผลสืบสวน {{ ri.report_outcome ?: '-' }}{% if ri.report_outcome_other %} ({{ ri.report_outcome_other }}){% endif %}
+                                                            · ผู้สั่งแต่งตั้ง: {{ ri.commander_decision ?: '-' }}{% if ri.commander_decision_other %} ({{ ri.commander_decision_other }}){% endif %}
+                                                        </li>
+                                                    {% endfor %}
+                                                </ul>
+                                            {% endif %}
+                                        </div>
+                                    {% endif %}
+                                </div>
+                            </details>
+                        {% endfor %}
+                    {% else %}
+                        <section class="modal-section inv-team-detail-card" style="margin-bottom:0">
+                            <dl class="meta-grid inv-team-meta-grid">
+                                <div class="meta-item">
+                                    <dt>วิธีดำเนินการ</dt>
+                                    <dd>{{ methodLabels[item.investigation_method] ?? (item.investigation_method ?: '-') }}</dd>
+                                </div>
+                                <div class="meta-item">
+                                    <dt>คำสั่ง / วันที่เริ่ม</dt>
+                                    <dd class="tabular">{{ item.order_number ?: (item.action_start_date ?: (item.start_date ?: '-')) }}</dd>
+                                </div>
+                                <div class="meta-item">
+                                    <dt>ระยะเวลาดำเนินการ · ครบกำหนดล่าสุด</dt>
+                                    <dd class="tabular">
+                                        {% if item.duration_days > 0 %}รวม {{ item.duration_days }} วัน{% else %}-{% endif %}
+                                        <div class="inv-meta-subline muted">
+                                            {% if item.latest_due_date %}ครบกำหนดล่าสุด: {{ item.latest_due_date }}{% else %}ยังไม่ระบุวันครบกำหนด{% endif %}
+                                        </div>
+                                    </dd>
+                                </div>
+                                <div class="meta-item" data-team-duration-breakdown>
+                                    <dt>ระยะเวลาที่ใช้ / ระยะเวลาคงเหลือ</dt>
+                                    <dd class="tabular">
+                                        {% if item.is_forwarded or item.is_closed %}
+                                            {% if item.elapsed_days is not null %}
+                                                <span class="pill pill-tone-green tabular">{{ item.elapsed_label }}</span>
+                                            {% else %}
+                                                <span class="muted">-</span>
+                                            {% endif %}
+                                            {% if item.completed_label %}
+                                                <div class="inv-meta-subline muted">{{ item.completed_label }}{% if item.completed_date %}: {{ item.completed_date }}{% endif %}</div>
+                                            {% endif %}
+                                        {% else %}
+                                            <div class="inv-duration-pills">
+                                                {% if item.elapsed_days is not null %}
+                                                    <span class="pill workflow-neutral tabular">{{ item.elapsed_label }}</span>
+                                                {% endif %}
+                                                {% if item.remaining_days is not null %}
+                                                    <span class="pill pill-tone-{{ item.duration_pill_tone ?? 'blue' }} tabular">{{ item.remaining_label }}</span>
+                                                {% endif %}
+                                                {% if item.elapsed_days is null and item.remaining_days is null %}
+                                                    <span class="muted">-</span>
+                                                {% endif %}
+                                            </div>
+                                            {% if item.latest_due_date %}
+                                                <div class="inv-meta-subline muted">ครบกำหนด: {{ item.latest_due_date }}</div>
+                                            {% endif %}
+                                        {% endif %}
+                                    </dd>
+                                </div>
+                            </dl>
+                        </section>
+                    {% endif %}
+                </div>
+            {% endfor %}
+        </div>
+
+        {# Shared Modal 1: Suspects List & Latest Status #}
+        <div
+            id="inv-suspects-modal"
+            class="modal-backdrop"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="inv-suspects-modal-title"
+            hidden
+        >
+            <div class="modal-dialog" role="document">
+                <div class="modal-header">
+                    <div>
+                        <h2 id="inv-suspects-modal-title" class="section-title" style="margin:0">
+                            <span class="title-accent" aria-hidden="true"></span>
+                            รายชื่อและสถานะผู้ถูกกล่าวหาล่าสุด
+                        </h2>
+                        <div class="muted tabular" id="inv-suspects-modal-subtitle" style="font-size:12.5px;margin-top:3px"></div>
+                    </div>
+                    <div style="display:flex;align-items:center;gap:10px">
+                        <span class="pill readonly">อ่านอย่างเดียว</span>
+                        <button type="button" class="modal-close-btn" data-close-inv-modal aria-label="ปิดหน้าต่าง">×</button>
+                    </div>
+                </div>
+                <div class="modal-body" id="inv-suspects-modal-body"></div>
+                <div class="modal-footer">
+                    <button type="button" class="btn gray" data-close-inv-modal>ปิดหน้าต่าง</button>
+                </div>
+            </div>
+        </div>
+
+        {# Shared Modal 2: Investigation Method, Teams, Extensions & Results #}
+        <div
+            id="inv-method-modal"
+            class="modal-backdrop"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="inv-method-modal-title"
+            hidden
+        >
+            <div class="modal-dialog modal-dialog-wide" role="document">
+                <div class="modal-header">
+                    <div>
+                        <h2 id="inv-method-modal-title" class="section-title" style="margin:0">
+                            <span class="title-accent" aria-hidden="true"></span>
+                            รายละเอียดวิธีดำเนินการสืบสวน
+                        </h2>
+                        <div class="muted tabular" id="inv-method-modal-subtitle" style="font-size:12.5px;margin-top:3px"></div>
+                    </div>
+                    <div style="display:flex;align-items:center;gap:10px">
+                        <span class="pill readonly">อ่านอย่างเดียว</span>
+                        <button type="button" class="modal-close-btn" data-close-inv-modal aria-label="ปิดหน้าต่าง">×</button>
+                    </div>
+                </div>
+                <div class="modal-body" id="inv-method-modal-body"></div>
+                <div class="modal-footer">
+                    <button type="button" class="btn gray" data-close-inv-modal>ปิดหน้าต่าง</button>
+                </div>
+            </div>
+        </div>
+    {% endif %}
+
+    <script>
+        window.addEventListener("DOMContentLoaded", () => {
+            const fromAlt = document.querySelector("[data-filter-date-from]")
+                ?._flatpickr?.altInput;
+            const toAlt = document.querySelector("[data-filter-date-to]")?._flatpickr
+                ?.altInput;
+            if (fromAlt) fromAlt.placeholder = "เลือกวันที่เริ่มต้น (พ.ศ.)";
+            if (toAlt) toAlt.placeholder = "เลือกวันที่สิ้นสุด (พ.ศ.)";
+
+            const table = document.getElementById("inv-dossiers-table");
+            const alertBox = document.getElementById("inv-index-alert");
+            const suspectsModal = document.getElementById("inv-suspects-modal");
+            const suspectsBody = document.getElementById("inv-suspects-modal-body");
+            const suspectsSubtitle = document.getElementById(
+                "inv-suspects-modal-subtitle",
+            );
+            const methodModal = document.getElementById("inv-method-modal");
+            const methodBody = document.getElementById("inv-method-modal-body");
+            const methodSubtitle = document.getElementById("inv-method-modal-subtitle");
+
+            let activeModal = null;
+            let lastTrigger = null;
+
+            function syncToggleAllTeamsButton() {
+                if (!methodBody) return;
+                const toggleBtn = methodBody.querySelector("[data-toggle-all-teams]");
+                if (!toggleBtn) return;
+                const accordions = Array.from(
+                    methodBody.querySelectorAll("details.inv-team-accordion"),
+                );
+                const allOpen =
+                    accordions.length > 0 && accordions.every((el) => el.open);
+                toggleBtn.textContent = allOpen ? "ยุบทั้งหมด" : "ขยายทั้งหมด";
+                toggleBtn.setAttribute("aria-expanded", allOpen ? "true" : "false");
+            }
+
+            function openModal(
+                modal,
+                subtitleEl,
+                bodyEl,
+                subtitleText,
+                panelSelector,
+                trigger,
+            ) {
+                if (!modal || !bodyEl) return;
+                const source = document.querySelector(panelSelector);
+                if (!source) return;
+                if (subtitleEl) {
+                    subtitleEl.textContent = subtitleText || "";
+                }
+                bodyEl.innerHTML = source.innerHTML;
+                bodyEl.scrollTop = 0;
+                if (modal === methodModal) {
+                    syncToggleAllTeamsButton();
+                }
+                lastTrigger = trigger || null;
+                activeModal = modal;
+                modal.hidden = false;
+                document.body.style.overflow = "hidden";
+                modal.querySelector("[data-close-inv-modal]")?.focus();
+            }
+
+            methodBody?.addEventListener("click", (event) => {
+                const toggleBtn = event.target.closest("[data-toggle-all-teams]");
+                if (!toggleBtn) return;
+                const accordions = Array.from(
+                    methodBody.querySelectorAll("details.inv-team-accordion"),
+                );
+                if (accordions.length === 0) return;
+                const allOpen = accordions.every((el) => el.open);
+                for (const acc of accordions) {
+                    acc.open = !allOpen;
+                }
+                syncToggleAllTeamsButton();
+            });
+
+            methodBody?.addEventListener(
+                "toggle",
+                (event) => {
+                    if (event.target.matches?.("details.inv-team-accordion")) {
+                        syncToggleAllTeamsButton();
+                    }
+                },
+                true,
+            );
+
+            function closeActiveModal() {
+                if (!activeModal) return;
+                activeModal.hidden = true;
+                activeModal = null;
+                document.body.style.overflow = "";
+                if (lastTrigger && typeof lastTrigger.focus === "function") {
+                    lastTrigger.focus();
+                }
+                lastTrigger = null;
+            }
+
+            table?.addEventListener("click", (event) => {
+                const suspectsBtn = event.target.closest("[data-open-suspects-modal]");
+                if (suspectsBtn) {
+                    const id = suspectsBtn.dataset.openSuspectsModal;
+                    const code = suspectsBtn.dataset.dossierCode || "";
+                    openModal(
+                        suspectsModal,
+                        suspectsSubtitle,
+                        suspectsBody,
+                        code ? `สำนวนสืบสวน ${code}` : "",
+                        `[data-inv-suspects-panel="${CSS.escape(id)}"]`,
+                        suspectsBtn,
+                    );
+                    return;
+                }
+
+                const methodBtn = event.target.closest("[data-open-method-modal]");
+                if (methodBtn) {
+                    const id = methodBtn.dataset.openMethodModal;
+                    const code = methodBtn.dataset.dossierCode || "";
+                    const linkedCases = methodBtn.dataset.linkedCases || "";
+                    const subtitleParts = [];
+                    if (code) subtitleParts.push(`สำนวนสืบสวน ${code}`);
+                    if (linkedCases) subtitleParts.push(`เรื่อง ${linkedCases}`);
+                    openModal(
+                        methodModal,
+                        methodSubtitle,
+                        methodBody,
+                        subtitleParts.join(" · "),
+                        `[data-inv-method-panel="${CSS.escape(id)}"]`,
+                        methodBtn,
+                    );
+                }
+            });
+
+            for (const modal of [suspectsModal, methodModal]) {
+                if (!modal) continue;
+                modal.addEventListener("click", (event) => {
+                    if (
+                        event.target === modal ||
+                        event.target.closest("[data-close-inv-modal]")
+                    ) {
+                        closeActiveModal();
+                    }
+                });
+            }
+
+            document.addEventListener("keydown", (event) => {
+                if (event.key === "Escape" && activeModal) {
+                    event.preventDefault();
+                    closeActiveModal();
+                }
+            });
+
+            table?.addEventListener("submit", async (event) => {
+                const form = event.target.closest("[data-dossier-delete-form]");
+                if (!form) return;
+                event.preventDefault();
+
+                const message =
+                    form.dataset.confirmMessage || "ยืนยันการลบสำนวนสืบสวนนี้หรือไม่?";
+                if (!window.confirm(message)) {
+                    return;
+                }
+
+                const submitBtn = form.querySelector('button[type="submit"]');
+                if (submitBtn) submitBtn.disabled = true;
+                if (alertBox) {
+                    alertBox.hidden = true;
+                    alertBox.textContent = "";
+                }
+
+                try {
+                    const response = await fetch(form.action, {
+                        method: "POST",
+                        body: new FormData(form),
+                        headers: {
+                            Accept: "application/json",
+                            "X-Requested-With": "XMLHttpRequest",
+                        },
+                        credentials: "same-origin",
+                    });
+
+                    let payload = null;
+                    try {
+                        payload = await response.json();
+                    } catch (_) {
+                        payload = null;
+                    }
+
+                    if (response.ok && payload && payload.ok) {
+                        const nextUrl = new URL(window.location.href);
+                        nextUrl.searchParams.set("deleted", "1");
+                        window.location.assign(nextUrl.toString());
+                        return;
+                    }
+
+                    const errorText =
+                        (payload && payload.message) ||
+                        (response.status === 409
+                            ? "ไม่สามารถลบสำนวนสืบสวนนี้ได้ เนื่องจากสำนวนยุติเรื่องแล้วหรือถูกส่งต่อไปยังสำนวนสอบสวนแล้ว"
+                            : response.status === 403
+                              ? "ท่านไม่มีสิทธิ์ลบสำนวนสืบสวนนี้"
+                              : "ไม่สามารถลบสำนวนสืบสวนได้ กรุณาลองใหม่อีกครั้ง");
+                    if (alertBox) {
+                        alertBox.textContent = errorText;
+                        alertBox.hidden = false;
+                        alertBox.scrollIntoView({
+                            behavior: "smooth",
+                            block: "nearest",
+                        });
+                    }
+                    if (submitBtn) submitBtn.disabled = false;
+                } catch (_) {
+                    if (alertBox) {
+                        alertBox.textContent =
+                            "เกิดข้อผิดพลาดในการเชื่อมต่อ กรุณาลองใหม่อีกครั้ง";
+                        alertBox.hidden = false;
+                    }
+                    if (submitBtn) submitBtn.disabled = false;
+                }
+            });
+        });
+    </script>
 {% endblock %}

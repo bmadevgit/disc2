@@ -64,38 +64,12 @@
 {% endfor %}
 
 {% block title %}{{ isEdit ? ('สำนวนสืบสวน ' ~ dossier.dossier_code ~ ' · สำนวนสืบสวน') : 'สร้างสำนวนสืบสวน · สำนวนสืบสวน' }} · BMA DCTS{% endblock %}
-{% block breadcrumb_parents %}<span class="breadcrumb-sep" aria-hidden="true">›</span><a href="{{ path('investigation_index') }}">สำนวนสืบสวน</a>{% endblock %}
-{% block breadcrumb %}{{ isEdit ? dossier.dossier_code : 'สร้างสำนวนสืบสวน' }}{% endblock %}
-{% block page_title %}{{ isEdit ? ((canEdit ? 'สำนวนสืบสวน — แก้ไขสำนวน ' : 'สำนวนสืบสวน — ดูรายละเอียดสำนวน ') ~ dossier.dossier_code) : 'สำนวนสืบสวน — สร้างสำนวนสืบสวน' }}{% endblock %}
+{% block page_title %}{{ isEdit ? ((canEdit ? 'สำนวนสืบสวน: แก้ไขสำนวน ' : 'สำนวนสืบสวน: ') ~ dossier.dossier_code) : 'สำนวนสืบสวน: สร้างสำนวนสืบสวน' }}{% endblock %}
 {% block nav_active %}{{ isEdit ? 'investigation_edit' : 'investigation_create' }}{% endblock %}
 
 {% block content %}
     {% if app.request.query.has('saved') %}
         <div class="notice" role="status">บันทึกข้อมูลสำนวนสืบสวน และปรับปรุงประวัติการดำเนินการเรียบร้อยแล้ว</div>
-    {% endif %}
-
-    {% if isEdit %}
-        <section class="card hero" style="margin-bottom:18px">
-            <div>
-                <a class="back-link" href="{{ path('investigation_index') }}">← กลับรายการสำนวนสืบสวนทั้งหมด</a>
-                <h1 class="section-title tabular">สำนวนสืบสวน {{ dossier.dossier_code }}</h1>
-                {% if dossier.dossier_definition %}
-                    <div style="font-size:13.5px;color:#1e293b;margin-bottom:4px">{{ dossier.dossier_definition }}</div>
-                {% endif %}
-                <div class="muted">
-                    เชื่อมโยง {{ selectedCaseIds|length }} เรื่อง
-                    {% if dossier.action_type == 'conduct' %}· {{ teams|length }} ชุดสืบสวน{% endif %}
-                    · {{ initialSuspects|length > 0 ? ('ผู้ถูกกล่าวหา ' ~ initialSuspects|length ~ ' ราย') : 'ยังไม่ทราบตัวผู้กระทำผิด' }}
-                    · บันทึกประวัติ {{ activity_logs|length }} รายการ
-                </div>
-            </div>
-            <div class="hero-actions">
-                <span class="pill {{ canEdit ? 'workflow-clear' : 'readonly' }}">{{ canEdit ? 'แก้ไขได้' : 'อ่านอย่างเดียว' }}</span>
-                {% if dossier.action_type == 'skip' and selectedCaseIds|length > 0 and canEdit %}
-                    <a class="btn small green" href="{{ path('inquiry_create') }}?from_case={{ selectedCaseIds[0] }}">ส่งต่อเมนู 3 (สำนวนสอบสวน) →</a>
-                {% endif %}
-            </div>
-        </section>
     {% endif %}
 
     <form
@@ -238,7 +212,7 @@
                     </div>
                 {% else %}
                     <div class="notice warn" style="margin-bottom:0">
-                        ยังไม่มีเรื่องในทะเบียนเรื่องในขอบเขตสิทธิ์ของท่าน — <a href="{{ path('case_create') }}">ไปเมนู "รับเรื่องใหม่"</a>
+                        ยังไม่มีเรื่องในทะเบียนเรื่องในขอบเขตสิทธิ์ของท่าน <a href="{{ path('case_create') }}">ไปเมนู "รับเรื่องใหม่"</a>
                     </div>
                 {% endif %}
             </div>
@@ -1396,7 +1370,7 @@
 
                     <div id="rm-items-list" class="rm-items-list"></div>
                     <div id="rm-items-empty" class="muted" style="font-size:13px">
-                        ยังไม่มีรายการระบุผลรายคณะหรือบุคคล — กดปุ่ม “＋ เพิ่มรายการผลรายคณะ/บุคคล” เพื่อบันทึกผลแยกตามรายชื่อผู้ถูกกล่าวหาหรือระดับคณะ
+                        ยังไม่มีรายการระบุผลรายคณะหรือบุคคล กดปุ่ม “＋ เพิ่มรายการผลรายคณะ/บุคคล” เพื่อบันทึกผลแยกตามรายชื่อผู้ถูกกล่าวหาหรือระดับคณะ
                     </div>
 
                     <template id="rm-item-template">

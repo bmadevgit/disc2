@@ -1,117 +1,415 @@
 {% extends 'layout.html.twig' %}
 {% block title %}ภาพรวม (Dashboard) · BMA DCTS{% endblock %}
-{% block breadcrumb %}ภาพรวม (Dashboard){% endblock %}
 {% block page_title %}ภาพรวมระบบติดตามสำนวนวินัย{% endblock %}
 {% block nav_active %}dashboard{% endblock %}
 {% block content %}
-    <section class="card hero">
-        <div>
-            <h1 class="section-title">ภาพรวมระบบติดตามสำนวนวินัย</h1>
-            <div class="muted">ขอบเขตสถิติ: {{ ({
-                executive: 'ทุกหน่วยงาน',
-                agency_head: 'สำนวนของตนเองและหน่วยงานในสังกัด (UnitLevel1)',
-                division_head: app.user.scope.unitLevel3 ? 'สำนวนของตนเองและส่วนราชการระดับส่วน (UnitLevel3)' : 'สำนวนของตนเองและส่วนราชการระดับสำนักงาน/กอง (UnitLevel2)',
-                group_head: 'สำนวนของตนเองและฝ่าย/กลุ่มงานในสังกัด (UnitLevel4)',
-                admin: 'ผู้ดูแลระบบ (สำนวนของตนเอง)',
-                case_owner: 'สำนวนของตนเอง',
-            }[role] ?? role) }}</div>
-        </div>
-        <div class="hero-actions">
-            {% if isAdmin %}
-                <a class="btn secondary" href="{{ path('case_index') }}">ดูสำนวนทั้งหมด</a>
-                <a class="btn" href="{{ path('access_roles') }}">จัดการสิทธิ์ผู้ใช้</a>
+    {% set activeUnit = filters.unit ?? '' %}
+    {% set activeMonth = filters.month ?? '' %}
+    {% set activeYear = filters.year ?? '' %}
+    {% set casesGroup = groups.cases ?? {total: 0, waiting: 0, linked: 0, closed: 0} %}
+    {% set invGroup = groups.investigations ?? {total: 0, in_progress: 0, skip: 0, closed: 0, forwarded: 0} %}
+    {% set inqGroup = groups.inquiries ?? {total: 0, in_progress: 0, in_progress_nonserious: 0, in_progress_serious: 0, completed: 0, completed_nonserious: 0, completed_serious: 0} %}
+    {% set discGroup = groups.discipline ?? {total: 0, waiting_dispatch: 0, dispatched: 0, received: 0, penalties_total: 0, agenda: 0, pending_vote: 0, resolved: 0, in_review: 0, finalized: 0} %}
+    {% set caseTypeChart = charts.case_types ?? {total: 0, items: [], dossier_types: {investigation: 0, nonserious: 0, serious: 0, total: 0}} %}
+    {% set monthlyChart = charts.monthly ?? {total: 0, max: 0, selected_month: '', months: [], peak_label: '', peak_count: 0} %}
+
+    <section class="card dash-filter-card" aria-label="ตัวกรองภาพรวมระบบติดตามสำนวนวินัย">
+        <form method="get" action="{{ path('dashboard') }}" class="dash-filter-bar" id="dashboard-filter-form">
+            <div class="dash-filter-field dash-filter-unit">
+                <label>หน่วยงาน
+                    <select name="unit" id="dash-filter-unit">
+                        <option value="">{{ (options.unit ?? {})|length > 1 or role in ['executive', 'admin'] ? 'ทุกหน่วยงาน' : 'ทุกหน่วยงานในสิทธิ์' }}</option>
+                        {% for value, label in options.unit ?? {} %}
+                            <option value="{{ value }}" {{ activeUnit == value ? 'selected' : '' }}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                </label>
+            </div>
+            <div class="dash-filter-field">
+                <label>เดือน
+                    <select name="month" id="dash-filter-month">
+                        <option value="">ทุกเดือน</option>
+                        {% for value, label in options.month ?? {} %}
+                            <option value="{{ value }}" {{ activeMonth == value ? 'selected' : '' }}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                </label>
+            </div>
+            <div class="dash-filter-field">
+                <label>ปี
+                    <select name="year" id="dash-filter-year">
+                        <option value="">ทั้งหมด</option>
+                        {% for value, label in options.year ?? {} %}
+                            <option value="{{ value }}" {{ activeYear == value ? 'selected' : '' }}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                </label>
+            </div>
+            <div class="actions dash-filter-actions">
+                <button
+                    type="submit"
+                    class="icon-action-btn icon-filter-btn tone-save"
+                    aria-label="กรองข้อมูล"
+                    title="กรองข้อมูล"
+                    data-tooltip="กรองข้อมูล"
+                >
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="11" cy="11" r="8"/>
+                        <path d="m21 21-4.3-4.3"/>
+                    </svg>
+                </button>
+                <a
+                    class="icon-action-btn icon-filter-btn tone-neutral"
+                    href="{{ path('dashboard') }}"
+                    aria-label="ล้างตัวกรอง"
+                    title="ล้างตัวกรอง"
+                    data-tooltip="ล้างตัวกรอง"
+                >
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
+                        <path d="M3 3v5h5"/>
+                    </svg>
+                </a>
+                {% if isAdmin %}
+                    <a class="btn small secondary" href="{{ path('access_roles') }}">จัดการสิทธิ์ผู้ใช้</a>
+                {% endif %}
+            </div>
+        </form>
+    </section>
+
+    <section class="metrics dash-process-grid" aria-label="สถิติภาพรวมแยกตาม 4 กลุ่มกระบวนการงานวินัย">
+        {# 1. กลุ่มเรื่อง (Menu 1) #}
+        <article class="metric dash-process-card" data-process-card="cases">
+            <div class="dash-process-head">
+                <div class="dash-process-title">
+                    <span class="dash-step-badge">1</span>
+                    <span>เรื่องทั้งหมด</span>
+                </div>
+                <a class="dash-card-link" href="{{ path('case_index') }}">เรื่องทั้งหมด</a>
+            </div>
+            <b class="tabular">{{ casesGroup.total }}</b>
+            <ul class="dash-breakdown-list tabular" aria-label="รายละเอียดกลุ่มเรื่อง">
+                <li>
+                    <span class="muted">รอเข้าสำนวน</span>
+                    <span class="pill pill-tone-amber">{{ casesGroup.waiting }}</span>
+                </li>
+                <li>
+                    <span class="muted">จัดเข้าสำนวนแล้ว</span>
+                    <span class="pill pill-tone-blue">{{ casesGroup.linked }}</span>
+                </li>
+                <li>
+                    <span class="muted">ปิดเรื่องแล้ว</span>
+                    <span class="pill pill-tone-green">{{ casesGroup.closed }}</span>
+                </li>
+            </ul>
+        </article>
+
+        {# 2. กลุ่มสำนวนสืบสวน (Menu 2) #}
+        <article class="metric metric-info dash-process-card" data-process-card="investigations">
+            <div class="dash-process-head">
+                <div class="dash-process-title">
+                    <span class="dash-step-badge is-info">2</span>
+                    <span>สำนวนสืบสวนทั้งหมด</span>
+                </div>
+                <a class="dash-card-link" href="{{ path('investigation_index') }}">สำนวนสืบสวนทั้งหมด</a>
+            </div>
+            <b class="tabular">{{ invGroup.total }}</b>
+            <ul class="dash-breakdown-list tabular" aria-label="รายละเอียดกลุ่มสำนวนสืบสวน">
+                <li>
+                    <span class="muted">อยู่ระหว่างสืบสวน</span>
+                    <span class="pill pill-tone-blue">{{ invGroup.in_progress }}</span>
+                </li>
+                <li>
+                    <span class="muted">ยุติเรื่อง</span>
+                    <span class="dash-inline-pills">
+                        <span class="pill pill-tone-green">{{ invGroup.closed }}</span>
+                    </span>
+                </li>
+                <li>
+                    <span class="muted">ส่งสอบสวน</span>
+                    <span class="dash-inline-pills">
+                        <span class="pill workflow-stage">{{ invGroup.forwarded }}</span>
+                    </span>
+                </li>
+            </ul>
+        </article>
+
+        {# 3. กลุ่มสำนวนสอบสวน (Menu 3) #}
+        <article class="metric metric-amber dash-process-card" data-process-card="inquiries">
+            <div class="dash-process-head">
+                <div class="dash-process-title">
+                    <span class="dash-step-badge is-amber">3</span>
+                    <span>สำนวนสอบสวนทั้งหมด</span>
+                </div>
+                <a class="dash-card-link" href="{{ path('inquiry_index') }}">สำนวนสอบสวนทั้งหมด</a>
+            </div>
+            <b class="tabular">{{ inqGroup.total }}</b>
+            <ul class="dash-breakdown-list tabular" aria-label="รายละเอียดกลุ่มสำนวนสอบสวน">
+                <li>
+                    <span class="muted">อยู่ระหว่างพิจารณา</span>
+                    <span class="pill pill-tone-blue">{{ inqGroup.in_progress }}</span>
+                </li>
+                <li class="dash-sub-breakdown">
+                    <span class="pill workflow-stage">ไม่ร้ายแรง {{ inqGroup.in_progress_nonserious }}</span>
+                    <span class="pill pill-tone-amber">ร้ายแรง {{ inqGroup.in_progress_serious }}</span>
+                </li>
+                <li>
+                    <span class="muted">แล้วเสร็จ</span>
+                    <span class="pill pill-tone-green">{{ inqGroup.completed }}</span>
+                </li>
+                <li class="dash-sub-breakdown">
+                    <span class="pill workflow-stage">ไม่ร้ายแรง {{ inqGroup.completed_nonserious }}</span>
+                    <span class="pill pill-tone-amber">ร้ายแรง {{ inqGroup.completed_serious }}</span>
+                </li>
+            </ul>
+        </article>
+
+        {# 4. กลุ่มวินัย (Menu 4) #}
+        <article class="metric metric-clear dash-process-card" data-process-card="discipline">
+            <div class="dash-process-head">
+                <div class="dash-process-title">
+                    <span class="dash-step-badge is-clear">4</span>
+                    <span>กลุ่มวินัย</span>
+                </div>
+                <div class="dash-card-links">
+                    <a class="dash-card-link" href="{{ path('csc_tracking') }}">ส่งต่อ ก.ก.</a>
+                    <span class="muted" aria-hidden="true">·</span>
+                    <a class="dash-card-link" href="{{ path('csc_penalties') }}">รายงานผลฯ</a>
+                </div>
+            </div>
+            <b class="tabular">{{ discGroup.total }}</b>
+            <ul class="dash-breakdown-list tabular" aria-label="รายละเอียดกลุ่มวินัย">
+                <li>
+                    <span class="muted">รวบรวมส่ง ก.ก.</span>
+                    <span class="pill pill-tone-amber">{{ discGroup.waiting_dispatch + discGroup.dispatched }}</span>
+                </li>
+                <li>
+                    <span class="muted">ชั้นพิจารณา</span>
+                    <span class="pill pill-tone-blue">{{ discGroup.agenda + discGroup.pending_vote }}</span>
+                </li>
+                <li>
+                    <span class="muted">มีมติแล้ว</span>
+                    <span class="pill pill-tone-blue">{{ discGroup.resolved }}</span>
+                </li>
+                <li>
+                    <span class="muted">รายงานผลเรียบร้อย</span>
+                    <span class="pill pill-tone-green">{{ discGroup.finalized }}</span>
+                </li>
+            </ul>
+        </article>
+    </section>
+
+    <section class="dash-charts-grid" aria-label="แผนภูมิวิเคราะห์ข้อมูลภาพรวม">
+        {# Chart 1: ประเภทของสำนวน #}
+        <article class="card dash-chart-card" id="chart-case-types" data-chart="case-types">
+            <div class="card-header dash-chart-header">
+                <div>
+                    <h2 class="section-title"><span class="title-accent" aria-hidden="true"></span>ประเภทของสำนวน</h2>
+                    <p class="card-subtitle">จำแนกตามลักษณะความผิด / ประเภทเรื่อง และประเภทสำนวนในช่วงที่เลือก</p>
+                </div>
+                <span class="pill workflow-neutral tabular">{{ caseTypeChart.total }} เรื่อง</span>
+            </div>
+
+            <div class="dash-dossier-type-strip tabular" aria-label="สัดส่วนประเภทสำนวน">
+                <span class="dash-type-chip" title="สำนวนสืบสวนข้อเท็จจริง: {{ caseTypeChart.dossier_types.investigation }} สำนวน">
+                    <i class="dash-dot" style="background:#0e7490" aria-hidden="true"></i>
+                    สืบสวน <strong>{{ caseTypeChart.dossier_types.investigation }}</strong>
+                </span>
+                <span class="dash-type-chip" title="สอบสวนวินัยอย่างไม่ร้ายแรง: {{ caseTypeChart.dossier_types.nonserious }} สำนวน">
+                    <i class="dash-dot" style="background:#2563eb" aria-hidden="true"></i>
+                    วินัยไม่ร้ายแรง <strong>{{ caseTypeChart.dossier_types.nonserious }}</strong>
+                </span>
+                <span class="dash-type-chip" title="สอบสวนวินัยอย่างร้ายแรง: {{ caseTypeChart.dossier_types.serious }} สำนวน">
+                    <i class="dash-dot" style="background:#d97706" aria-hidden="true"></i>
+                    วินัยร้ายแรง <strong>{{ caseTypeChart.dossier_types.serious }}</strong>
+                </span>
+            </div>
+
+            {% if caseTypeChart.items|length > 0 %}
+                <ul class="dash-hbar-list" role="list" aria-label="กราฟแท่งแนวนอนแสดงจำนวนตามประเภทของสำนวน">
+                    {% for item in caseTypeChart.items %}
+                        <li
+                            class="dash-hbar-row"
+                            data-chart-item="{{ item.label }}"
+                            title="{{ item.label }}: {{ item.count }} เรื่อง ({{ item.percent }}%)"
+                        >
+                            <div class="dash-hbar-meta">
+                                <span class="dash-hbar-label">
+                                    <i class="dash-dot" style="background:{{ item.color }}" aria-hidden="true"></i>
+                                    <span>{{ item.label }}</span>
+                                </span>
+                                <span class="dash-hbar-value tabular">
+                                    <strong>{{ item.count }}</strong>
+                                    <span class="muted">({{ item.percent }}%)</span>
+                                </span>
+                            </div>
+                            <div class="dash-hbar-track" aria-hidden="true">
+                                <div
+                                    class="dash-hbar-fill"
+                                    style="width:{{ item.bar_pct }}%;background:{{ item.color }}"
+                                ></div>
+                            </div>
+                        </li>
+                    {% endfor %}
+                </ul>
+            {% else %}
+                <div class="dash-chart-empty" data-chart-empty="case-types">ไม่มีข้อมูลในช่วงที่เลือก</div>
             {% endif %}
-        </div>
-    </section>
+        </article>
 
-    <section class="metrics" aria-label="สถิติภาพรวมสำนวน">
-        <div class="metric">
-            <span>สำนวนทั้งหมด</span>
-            <b>{{ (stats.total ?? 0) }}</b>
-        </div>
-        <div class="metric metric-info">
-            <span>อยู่ชั้นสอบสวน</span>
-            <b>{{ (stats.discipline ?? 0) }}</b>
-        </div>
-        <div class="metric metric-clear">
-            <span>ปิดสำนวนแล้ว</span>
-            <b>{{ (stats.closed ?? 0) }}</b>
-        </div>
-        <div class="metric metric-amber">
-            <span>ผู้ถูกกล่าวหา</span>
-            <b>{{ stats.subjects }}</b>
-        </div>
-    </section>
-
-    {% if isAdmin %}
-        <div class="grid-12">
-            <section id="sla-tracker" class="card col-8">
-                <div class="card-header">
-                    <div>
-                        <h2 class="section-title"><span class="title-accent" aria-hidden="true"></span>ติดตามกำหนดเวลา (SLA)</h2>
-                        <p class="card-subtitle">สำนวนที่ครบกำหนดภายใน 30 วัน หรือเกินกำหนดระยะเวลาตามคำสั่ง</p>
-                    </div>
-                    <span class="pill workflow-warn tabular">{{ items|length }} รายการ</span>
+        {# Chart 2: ช่วงเดือนที่มีเรื่อง #}
+        <article class="card dash-chart-card" id="chart-monthly-cases" data-chart="monthly-cases">
+            <div class="card-header dash-chart-header">
+                <div>
+                    <h2 class="section-title"><span class="title-accent" aria-hidden="true"></span>ช่วงเดือนที่มีเรื่อง</h2>
+                    <p class="card-subtitle">
+                        จำนวนเรื่องรับเข้าแยกตามเดือน (ม.ค.–ธ.ค.)
+                        {% if activeYear %}· ปี {{ options.year[activeYear] ?? activeYear }}{% endif %}
+                    </p>
                 </div>
-                <div class="table-wrap">
-                    <table>
-                        <thead>
+                <span class="pill workflow-neutral tabular">รวม {{ monthlyChart.total }} เรื่อง</span>
+            </div>
+
+            {% if monthlyChart.total > 0 %}
+                <div class="dash-vchart-wrap">
+                    <svg
+                        class="dash-vchart-svg"
+                        viewBox="0 0 540 190"
+                        role="img"
+                        aria-label="แผนภูมิแท่งแสดงจำนวนเรื่องรายเดือนตั้งแต่ ม.ค. ถึง ธ.ค."
+                    >
+                        <line x1="20" y1="24" x2="528" y2="24" class="dash-vchart-grid"/>
+                        <line x1="20" y1="88" x2="528" y2="88" class="dash-vchart-grid"/>
+                        <line x1="20" y1="152" x2="528" y2="152" class="dash-vchart-axis"/>
+                        {% for m in monthlyChart.months %}
+                            {% set slotW = 42 %}
+                            {% set barW = 24 %}
+                            {% set x = 24 + (loop.index0 * slotW) %}
+                            {% set maxH = 122 %}
+                            {% set barH = m.count > 0 ? ((m.height_pct * maxH) / 100)|round : 0 %}
+                            {% set barY = 152 - barH %}
+                            <g
+                                class="dash-vchart-col{{ m.is_selected ? ' is-selected' }}{{ m.is_peak ? ' is-peak' }}"
+                                data-month-bar="{{ m.key }}"
+                                data-month-count="{{ m.count }}"
+                                data-month-selected="{{ m.is_selected ? '1' : '0' }}"
+                                tabindex="0"
+                                aria-label="{{ m.full_label }}: {{ m.count }} เรื่อง"
+                            >
+                                <title>{{ m.full_label }}: {{ m.count }} เรื่อง</title>
+                                <rect
+                                    x="{{ x }}"
+                                    y="{{ m.count > 0 ? barY : 149 }}"
+                                    width="{{ barW }}"
+                                    height="{{ m.count > 0 ? barH : 3 }}"
+                                    rx="4"
+                                    class="dash-vchart-bar{{ m.count == 0 ? ' is-zero' }}"
+                                />
+                                {% if m.count > 0 %}
+                                    <text
+                                        x="{{ x + (barW / 2) }}"
+                                        y="{{ barY - 6 }}"
+                                        text-anchor="middle"
+                                        class="dash-vchart-val tabular"
+                                    >{{ m.count }}</text>
+                                {% endif %}
+                                <text
+                                    x="{{ x + (barW / 2) }}"
+                                    y="172"
+                                    text-anchor="middle"
+                                    class="dash-vchart-label"
+                                >{{ m.short_label }}</text>
+                            </g>
+                        {% endfor %}
+                    </svg>
+                </div>
+                <div class="dash-chart-caption" data-peak-caption>
+                    <span>เดือนที่มีเรื่องสูงสุด: <strong>{{ monthlyChart.peak_label }}</strong> (<span class="tabular">{{ monthlyChart.peak_count }}</span> เรื่อง)</span>
+                    {% if activeMonth %}
+                        <span class="pill pill-tone-amber">เลือกดู: {{ options.month[activeMonth] ?? activeMonth }}</span>
+                    {% endif %}
+                </div>
+            {% else %}
+                <div class="dash-chart-empty" data-chart-empty="monthly-cases">ไม่มีข้อมูลในช่วงที่เลือก</div>
+            {% endif %}
+        </article>
+    </section>
+
+    <div class="grid-12">
+        <section id="sla-tracker" class="card col-8">
+            <div class="card-header">
+                <div>
+                    <h2 class="section-title"><span class="title-accent" aria-hidden="true"></span>ติดตามกำหนดเวลา (SLA)</h2>
+                    <p class="card-subtitle">สำนวนที่ครบกำหนดภายใน 30 วัน หรือเกินกำหนดระยะเวลาตามคำสั่ง</p>
+                </div>
+                <span class="pill workflow-warn tabular">{{ items|length }} รายการ</span>
+            </div>
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>สำนวน</th>
+                            <th>กระบวนการ</th>
+                            <th>ครบกำหนด</th>
+                            <th>สถานะ</th>
+                            <th class="right">ดูข้อมูล</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for item in items %}
+                            {% set left = item.left %}
                             <tr>
-                                <th>สำนวน</th>
-                                <th>กระบวนการ</th>
-                                <th>ครบกำหนด</th>
-                                <th>สถานะ</th>
-                                <th class="right">ดูข้อมูล</th>
+                                <td><b>{{ item['เลขที่สำนวน'] }}</b></td>
+                                <td>{{ item|track_title }}</td>
+                                <td class="tabular">{{ item.effective_due }}</td>
+                                <td class="status {{ left < 0 ? 'status-overdue' : 'status-warning' }}">{{ left < 0 ? 'เลย ' ~ (left|abs) ~ ' วัน' : 'เหลือ ' ~ left ~ ' วัน' }}</td>
+                                <td class="right"><a class="btn small secondary" href="{{ item.track_type == 'fact' ? path('case_detail', {id : item.case_id, page : 2}) : path('discipline_track', {case_id : item.case_id, type : item.track_type, track_id : item.id}) }}">เปิดดู</a></td>
                             </tr>
-                        </thead>
-                        <tbody>
-                            {% for item in items %}
-                                {% set left = item.left %}
-                                <tr>
-                                    <td><b>{{ item['เลขที่สำนวน'] }}</b></td>
-                                    <td>{{ item|track_title }}</td>
-                                    <td class="tabular">{{ item.effective_due }}</td>
-                                    <td class="status {{ left < 0 ? 'status-overdue' : 'status-warning' }}">{{ left<0?'เลย ' ~ (left|abs) ~ ' วัน':'เหลือ ' ~ left ~ ' วัน' }}</td>
-                                    <td class="right"><a class="btn small secondary" href="{{ item.track_type == 'fact' ? path('case_detail',{id:item.case_id,page:2}) : path('discipline_track',{case_id:item.case_id,type:item.track_type,track_id:item.id}) }}">เปิดดู</a></td>
-                                </tr>
-                            {% endfor %}
-                            {% if not items %}
-                                <tr>
-                                    <td colspan="5" class="muted" style="text-align:center;padding:26px 16px">ไม่มีสำนวนที่ใกล้ครบกำหนดหรือเกินกำหนดเวลาในขณะนี้</td>
-                                </tr>
-                            {% endif %}
-                        </tbody>
-                    </table>
-                </div>
-            </section>
+                        {% endfor %}
+                        {% if not items %}
+                            <tr>
+                                <td colspan="5" class="muted" style="text-align:center;padding:26px 16px">ไม่มีสำนวนที่ใกล้ครบกำหนดหรือเกินกำหนดเวลาในขณะนี้</td>
+                            </tr>
+                        {% endif %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
 
-            <section class="card col-4 ai-panel">
-                <div class="card-header">
-                    <div>
-                        <h2 class="section-title"><span class="title-accent" aria-hidden="true"></span>สรุปผู้บริหารด้วย AI</h2>
-                        <p class="card-subtitle">Contextual Analytics Rail</p>
-                    </div>
+        <section class="card col-4 ai-panel">
+            <div class="card-header">
+                <div>
+                    <h2 class="section-title"><span class="title-accent" aria-hidden="true"></span>สรุปผู้บริหารด้วย AI</h2>
+                    <p class="card-subtitle">Contextual Analytics Rail</p>
                 </div>
-                <p class="muted" style="margin-top:0">วิเคราะห์จากจำนวนสำนวนและกำหนดเวลาเท่านั้น ไม่ส่งข้อมูลผู้ถูกกล่าวหา หรือรายละเอียดสำนวนไปยัง AI</p>
-                <div class="actions">
-                    <button type="button" class="btn green" id="ai-dashboard-button" style="width:100%">วิเคราะห์สถานะ</button>
-                </div>
-                <div id="ai-dashboard-result" class="notice ai-result-box" aria-live="polite"></div>
-            </section>
-        </div>
-        <script>
+            </div>
+            <p class="muted" style="margin-top:0">วิเคราะห์จากจำนวนสำนวนและกำหนดเวลาเท่านั้น ไม่ส่งข้อมูลผู้ถูกกล่าวหา หรือรายละเอียดสำนวนไปยัง AI</p>
+            <div class="actions">
+                <button type="button" class="btn green" id="ai-dashboard-button" style="width:100%">วิเคราะห์สถานะ</button>
+            </div>
+            <div id="ai-dashboard-result" class="notice ai-result-box" aria-live="polite"></div>
+        </section>
+    </div>
+    <script>
+        (() => {
             const button = document.getElementById('ai-dashboard-button');
             const result = document.getElementById('ai-dashboard-result');
+            if (!button || !result) return;
+            const activeFilters = {{ filters|default({unit: '', month: '', year: ''})|json_encode(15)|raw }};
             button.addEventListener('click', async () => {
                 button.disabled = true;
                 button.textContent = 'กำลังวิเคราะห์…';
                 result.style.display = 'block';
                 result.textContent = 'กำลังประมวลผลสถิติ…';
                 try {
+                    const params = new URLSearchParams({csrf: {{ csrf_token('disc2_form')|json_encode(15)|raw }}});
+                    if (activeFilters.unit) params.set('unit', activeFilters.unit);
+                    if (activeFilters.month) params.set('month', activeFilters.month);
+                    if (activeFilters.year) params.set('year', activeFilters.year);
                     const response = await fetch({{ path('dashboard_ai')|json_encode(15)|raw }}, {
                         method: 'POST',
                         headers: {'Content-Type': 'application/x-www-form-urlencoded'},
-                        body: new URLSearchParams({csrf: {{ csrf_token('disc2_form')|json_encode(15)|raw }}})
+                        body: params
                     });
                     const data = await response.json();
                     result.textContent = data.ok ? data.summary : (data.message || 'ไม่สามารถวิเคราะห์ได้ในขณะนี้');
@@ -122,6 +420,6 @@
                     button.textContent = 'วิเคราะห์สถานะ';
                 }
             });
-        </script>
-    {% endif %}
+        })();
+    </script>
 {% endblock %}

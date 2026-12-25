@@ -204,4 +204,14 @@ final class InvestigationOptions
     {
         return $status === self::OTHER_STATUS;
     }
+
+    public static function personnelGroup(string $type): string
+    {
+        foreach (self::PERSONNEL_TYPE_GROUPS as $group => $items) {
+            if (in_array($type, $items, true)) {
+                return $group;
+            }
+        }
+        return '';
+    }
 }

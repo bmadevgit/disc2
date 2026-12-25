@@ -1,14 +1,62 @@
 {% extends 'layout.html.twig' %}
 {% block title %}เรื่องทั้งหมด · ทะเบียนเรื่อง · BMA DCTS{% endblock %}
-{% block breadcrumb_parents %}<span class="breadcrumb-sep" aria-hidden="true">›</span><a href="{{ path('case_index') }}">ทะเบียนเรื่อง</a>{% endblock %}
-{% block breadcrumb %}เรื่องทั้งหมด{% endblock %}
-{% block page_title %}ทะเบียนเรื่อง — เรื่องทั้งหมด{% endblock %}
+{% block page_title %}ทะเบียนเรื่อง: เรื่องทั้งหมด{% endblock %}
 {% block nav_active %}case_index{% endblock %}
 {% block content %}
+    {% set csrfToken = csrf_token('disc2_form') %}
+    {% set activeStatus = filters.dossier_status ?? '' %}
+    {% set baseFilterParams = {} %}
+    {% for k in ['q', 'date', 'date_from', 'date_to', 'unit', 'type', 'stage', 'finding'] %}
+        {% if filters[k] is defined and filters[k] != '' %}
+            {% set baseFilterParams = baseFilterParams|merge({(k): filters[k]}) %}
+        {% endif %}
+    {% endfor %}
 
     {% if app.request.query.has('saved') %}
         <div class="notice">บันทึกข้อมูลเรื่องเรียบร้อยแล้ว</div>
+    {% elseif app.request.query.has('deleted') %}
+        <div class="notice">ลบเรื่องเรียบร้อยแล้ว</div>
     {% endif %}
+    <div id="case-index-alert" class="notice danger" role="alert" hidden></div>
+
+    <section class="pipeline-kpi-grid case-kpi-grid" aria-label="สรุปจำนวนเรื่องในทะเบียนเรื่อง">
+        <a
+            class="metric metric-link{{ activeStatus == '' ? ' is-active' }}"
+            href="{{ path('case_index', baseFilterParams) }}"
+            data-stat-card="total"
+            aria-current="{{ activeStatus == '' ? 'true' : 'false' }}"
+        >
+            <span>เรื่องทั้งหมด</span>
+            <b class="tabular">{{ stats.total ?? 0 }}</b>
+        </a>
+        <a
+            class="metric metric-amber metric-link{{ activeStatus == 'waiting' ? ' is-active' }}"
+            href="{{ path('case_index', activeStatus == 'waiting' ? baseFilterParams : baseFilterParams|merge({dossier_status : 'waiting'})) }}"
+            data-stat-card="waiting"
+            aria-current="{{ activeStatus == 'waiting' ? 'true' : 'false' }}"
+        >
+            <span>รอเข้าสำนวน</span>
+            <b class="tabular">{{ stats.waiting ?? 0 }}</b>
+        </a>
+        <a
+            class="metric metric-info metric-link{{ activeStatus == 'linked' ? ' is-active' }}"
+            href="{{ path('case_index', activeStatus == 'linked' ? baseFilterParams : baseFilterParams|merge({dossier_status : 'linked'})) }}"
+            data-stat-card="linked"
+            aria-current="{{ activeStatus == 'linked' ? 'true' : 'false' }}"
+        >
+            <span>จัดเข้าสำนวนแล้ว</span>
+            <b class="tabular">{{ stats.linked ?? 0 }}</b>
+        </a>
+        <a
+            class="metric metric-clear metric-link{{ activeStatus == 'closed' ? ' is-active' }}"
+            href="{{ path('case_index', activeStatus == 'closed' ? baseFilterParams : baseFilterParams|merge({dossier_status : 'closed'})) }}"
+            data-stat-card="closed"
+            aria-current="{{ activeStatus == 'closed' ? 'true' : 'false' }}"
+        >
+            <span>ปิดเรื่องแล้ว</span>
+            <b class="tabular">{{ stats.closed ?? 0 }}</b>
+        </a>
+    </section>
 
     <section class="card">
         <div class="card-header">
@@ -16,11 +64,14 @@
                 <h2 class="section-title"><span class="title-accent" aria-hidden="true"></span>รายการเรื่องทั้งหมด</h2>
                 <p class="card-subtitle">ค้นหาจากรหัส ชื่อเรื่อง หรือหน่วยงาน และกรองตามช่วงวันที่รับเรื่องหรือวันที่ กทม. รับหรือทราบเรื่อง</p>
             </div>
-            <span class="pill workflow-neutral tabular">ทั้งหมด {{ visibleCases|length }} เรื่อง</span>
+            <span class="pill workflow-neutral tabular">แสดง {{ visibleCases|length }} เรื่อง</span>
         </div>
 
         <div class="card-soft">
-            <form method="get" action="{{ path('case_index') }}" class="grid workflow-filters">
+            <form method="get" action="{{ path('case_index') }}" class="grid workflow-filters case-filter-bar">
+                {% if activeStatus != '' %}
+                    <input type="hidden" name="dossier_status" value="{{ activeStatus }}">
+                {% endif %}
                 <div>
                     <label>ค้นหาเรื่อง
                         <input
@@ -60,15 +111,37 @@
                             data-filter-date-to
                         ></label>
                 </div>
-                <div class="actions">
-                    <button class="btn">ค้นหา</button>
-                    <a class="btn gray" href="{{ path('case_index') }}">ล้างตัวกรอง</a>
+                <div class="actions case-filter-actions">
+                    <button
+                        type="submit"
+                        class="icon-action-btn icon-filter-btn tone-save"
+                        aria-label="ค้นหา"
+                        title="ค้นหา"
+                        data-tooltip="ค้นหา"
+                    >
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <circle cx="11" cy="11" r="8"/>
+                            <path d="m21 21-4.3-4.3"/>
+                        </svg>
+                    </button>
+                    <a
+                        class="icon-action-btn icon-filter-btn tone-neutral"
+                        href="{{ path('case_index') }}"
+                        aria-label="ล้างตัวกรอง"
+                        title="ล้างตัวกรอง"
+                        data-tooltip="ล้างตัวกรอง"
+                    >
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
+                            <path d="M3 3v5h5"/>
+                        </svg>
+                    </a>
                 </div>
             </form>
         </div>
 
         <div class="table-wrap">
-            <table>
+            <table id="case-index-table">
                 <thead>
                     <tr>
                         <th>รหัส</th>
@@ -80,18 +153,98 @@
                 </thead>
                 <tbody>
                     {% for case in visibleCases %}
-                        <tr>
-                            <td class="tabular"><b>{{ case['เลขที่สำนวน'] ?: 'ไม่ระบุ' }}</b></td>
+                        {% set caseLabel = case['เลขที่สำนวน'] ?: ('#' ~ case.id) %}
+                        {% set canModify = not case.is_linked_to_dossier and case.can_edit %}
+                        <tr
+                            data-case-id="{{ case.id }}"
+                            data-case-status="{{ case.is_closed ? 'closed' : (case.is_linked_to_dossier ? 'linked' : 'waiting') }}"
+                        >
+                            <td class="tabular">
+                                <b>{{ case['เลขที่สำนวน'] ?: 'ไม่ระบุ' }}</b>
+                                {% if case.linked_dossiers is defined and case.linked_dossiers|length > 0 %}
+                                    <div class="case-dossier-links">
+                                        {% for d in case.linked_dossiers %}
+                                            {% if d.type == 'investigation' %}
+                                                {% set dossierHref = path('investigation_edit', {id: d.id}) %}
+                                                {% set dossierKind = 'สำนวนสืบสวน' %}
+                                                {% set dossierClass = 'is-investigation' %}
+                                            {% elseif d.type == 'inquiry' %}
+                                                {% set dossierHref = path('discipline_track', {case_id: case.id, type: d.track_type, track_id: d.id}) %}
+                                                {% set dossierKind = 'สำนวนสอบสวน' %}
+                                                {% set dossierClass = 'is-inquiry' %}
+                                            {% else %}
+                                                {% set dossierHref = path('case_detail', {id: case.id, page: 2}) %}
+                                                {% set dossierKind = 'สำนวนสืบสวน' %}
+                                                {% set dossierClass = 'is-investigation' %}
+                                            {% endif %}
+                                            <a
+                                                class="dossier-code-link {{ dossierClass }} tabular"
+                                                href="{{ dossierHref }}"
+                                                data-dossier-type="{{ d.type }}"
+                                                data-dossier-id="{{ d.id }}"
+                                                data-dossier-code="{{ d.code }}"
+                                                title="ดู{{ dossierKind }} {{ d.code }}{{ d.definition ? ' · ' ~ d.definition : '' }}"
+                                                aria-label="ดู{{ dossierKind }} {{ d.code }}"
+                                            >{{ d.code }}</a>
+                                        {% endfor %}
+                                    </div>
+                                {% endif %}
+                            </td>
                             <td>{{ case.preliminary_allegation ?: 'ยังไม่ระบุ' }}</td>
                             <td>{{ case.agency ?: 'ยังไม่ระบุ' }}</td>
                             <td class="muted tabular">{{ case.received_date ?: 'ยังไม่ระบุ' }}</td>
                             <td class="right">
-                                <a class="icon-action-btn" href="{{ path('case_intake_view', {id: case.id}) }}" title="{{ case.can_edit ? 'ดู / แก้ไขข้อมูลเรื่อง' : 'ดูข้อมูลเรื่อง' }}" aria-label="{{ (case.can_edit ? 'ดูหรือแก้ไขเรื่อง ' : 'ดูข้อมูลเรื่อง ') ~ (case['เลขที่สำนวน'] ?: '#' ~ case.id) }}">
-                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                        <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/>
-                                        <circle cx="12" cy="12" r="3"/>
-                                    </svg>
-                                </a>
+                                <div class="role-row-actions">
+                                    <a
+                                        class="icon-action-btn"
+                                        href="{{ path('case_intake_view', {id: case.id, mode: 'view'}) }}"
+                                        title="ดูรายละเอียด"
+                                        aria-label="ดูรายละเอียดเรื่อง {{ caseLabel }}"
+                                        data-tooltip="ดูรายละเอียด"
+                                    >
+                                        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/>
+                                            <circle cx="12" cy="12" r="3"/>
+                                        </svg>
+                                    </a>
+                                    {% if canModify %}
+                                        <a
+                                            class="icon-action-btn tone-warn"
+                                            href="{{ path('case_intake_view', {id: case.id}) }}"
+                                            title="แก้ไข"
+                                            aria-label="แก้ไขเรื่อง {{ caseLabel }}"
+                                            data-tooltip="แก้ไข"
+                                        >
+                                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                <path d="M12 20h9"/>
+                                                <path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"/>
+                                            </svg>
+                                        </a>
+                                        <form
+                                            method="post"
+                                            action="{{ path('case_delete', {id: case.id}) }}"
+                                            class="inline-action-form"
+                                            data-case-delete-form
+                                            data-confirm-message="ยืนยันการลบเรื่อง {{ caseLabel }} หรือไม่? การลบจะไม่สามารถกู้คืนได้"
+                                        >
+                                            <input type="hidden" name="csrf" value="{{ csrfToken }}">
+                                            <button
+                                                type="submit"
+                                                class="icon-action-btn tone-danger"
+                                                title="ลบ"
+                                                aria-label="ลบเรื่อง {{ caseLabel }}"
+                                                data-tooltip="ลบ"
+                                            >
+                                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                    <polyline points="3 6 5 6 21 6"/>
+                                                    <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
+                                                    <line x1="10" y1="11" x2="10" y2="17"/>
+                                                    <line x1="14" y1="11" x2="14" y2="17"/>
+                                                </svg>
+                                            </button>
+                                        </form>
+                                    {% endif %}
+                                </div>
                             </td>
                         </tr>
                     {% endfor %}
@@ -112,6 +265,80 @@
                 ?.altInput;
             if (fromAlt) fromAlt.placeholder = "เลือกวันที่เริ่มต้น (พ.ศ.)";
             if (toAlt) toAlt.placeholder = "เลือกวันที่สิ้นสุด (พ.ศ.)";
+
+            const alertBox = document.getElementById("case-index-alert");
+            const table = document.getElementById("case-index-table");
+            if (!table) return;
+
+            table.addEventListener("submit", async (event) => {
+                const form = event.target.closest("[data-case-delete-form]");
+                if (!form) return;
+                event.preventDefault();
+
+                const message =
+                    form.dataset.confirmMessage || "ยืนยันการลบเรื่องนี้หรือไม่?";
+                if (!window.confirm(message)) {
+                    return;
+                }
+
+                const submitBtn = form.querySelector('button[type="submit"]');
+                if (submitBtn) submitBtn.disabled = true;
+                if (alertBox) {
+                    alertBox.hidden = true;
+                    alertBox.textContent = "";
+                }
+
+                try {
+                    const response = await fetch(form.action, {
+                        method: "POST",
+                        body: new FormData(form),
+                        headers: {
+                            Accept: "application/json",
+                            "X-Requested-With": "XMLHttpRequest",
+                        },
+                        credentials: "same-origin",
+                    });
+
+                    let payload = null;
+                    try {
+                        payload = await response.json();
+                    } catch (_) {
+                        payload = null;
+                    }
+
+                    if (response.ok && payload && payload.ok) {
+                        const nextUrl = new URL(window.location.href);
+                        nextUrl.searchParams.delete("saved");
+                        nextUrl.searchParams.set("deleted", "1");
+                        window.location.assign(nextUrl.toString());
+                        return;
+                    }
+
+                    const errorText =
+                        (payload && payload.message) ||
+                        (response.status === 409
+                            ? "ไม่สามารถลบเรื่องนี้ได้ เนื่องจากเรื่องถูกจัดเข้าสำนวนแล้ว"
+                            : response.status === 403
+                              ? "ท่านไม่มีสิทธิ์ลบเรื่องนี้"
+                              : "ไม่สามารถลบเรื่องได้ กรุณาลองใหม่อีกครั้ง");
+                    if (alertBox) {
+                        alertBox.textContent = errorText;
+                        alertBox.hidden = false;
+                        alertBox.scrollIntoView({
+                            behavior: "smooth",
+                            block: "nearest",
+                        });
+                    }
+                    if (submitBtn) submitBtn.disabled = false;
+                } catch (_) {
+                    if (alertBox) {
+                        alertBox.textContent =
+                            "เกิดข้อผิดพลาดในการเชื่อมต่อ กรุณาลองใหม่อีกครั้ง";
+                        alertBox.hidden = false;
+                    }
+                    if (submitBtn) submitBtn.disabled = false;
+                }
+            });
         });
     </script>
 {% endblock %}

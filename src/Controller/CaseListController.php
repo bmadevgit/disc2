@@ -94,10 +94,18 @@ final class CaseListController extends AbstractController
 
         $caseNumber = (string)($case['เลขที่สำนวน'] ?: '#' . $id);
         $now = new DateTimeImmutable('now', new DateTimeZone('Asia/Bangkok'));
+        $requestedView = $request->query->getString('mode') === 'view';
+        $isLinked = $cases->isLinkedToDossier($id);
+        $isClosed = $cases->isCaseClosed($id);
+        $canWrite = $this->isGranted(CaseVoter::WRITE, $id);
+        $canModify = !$isLinked && !$isClosed && $canWrite;
 
         return $this->render('case/create.html.twig', [
             'mode' => 'edit',
-            'edit' => $this->isGranted(CaseVoter::WRITE, $id),
+            'edit' => !$requestedView && $canModify,
+            'requestedView' => $requestedView,
+            'isLinkedToDossier' => $isLinked,
+            'canModify' => $canModify,
             'caseId' => $id,
             'generatedCode' => $caseNumber,
             'codeParts' => [

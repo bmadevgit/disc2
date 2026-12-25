@@ -5,16 +5,18 @@
     <div class="notice warn">ข้อมูลเดิมยังไม่มีผู้ถูกกล่าวหารายบุคคล กรุณาเพิ่มในหน้า 1 ก่อนดำเนินขั้นตอนถัดไป</div>
 {% endif %}
 
-<details class="panel-details penalty-guide-details">
-    <summary>คำแนะนำการบันทึกผลรายบุคคล (5 ข้อ)</summary>
-    <ol class="penalty-guide-list">
-        <li>ระบบแสดงผู้ถูกกล่าวหาแต่ละรายตามประเภทการสอบสวนที่เลือกไว้ในขั้นตอน 3 เท่านั้น บุคคลหนึ่งจึงควรมีแบบบันทึกเพียงชุดเดียว</li>
-        <li>กรอกวันที่รายงาน ก.ก. และผลที่ผู้บังคับบัญชาพิจารณาหรือสั่งลงโทษให้ตรงตามหนังสือหรือคำสั่งจริง</li>
-        <li>กรณีสอบสวนวินัยอย่างร้ายแรง ต้องกรอกวันที่มีมติ ก.ก. และสาระสำคัญของมติ ก.ก. ก่อนบันทึกเลขที่คำสั่ง</li>
-        <li>เลขที่คำสั่งและวันที่คำสั่งให้กรอกเมื่อมีคำสั่งแล้ว ส่วน “เรื่องเสร็จเมื่อวันที่” ให้ใช้วันที่ดำเนินการในสำนวนเสร็จสิ้นครบถ้วน</li>
-        <li>ปุ่มบันทึกในแต่ละกรอบจะบันทึกเฉพาะบุคคลที่ระบุบนหัวกรอบ หากมีผู้ถูกกล่าวหาหลายราย ให้ตรวจและบันทึกทีละราย</li>
-    </ol>
-</details>
+{% if edit %}
+    <details class="panel-details penalty-guide-details">
+        <summary>คำแนะนำการบันทึกผลรายบุคคล (5 ข้อ)</summary>
+        <ol class="penalty-guide-list">
+            <li>ระบบแสดงผู้ถูกกล่าวหาแต่ละรายตามประเภทการสอบสวนที่เลือกไว้ในขั้นตอน 3 เท่านั้น บุคคลหนึ่งจึงควรมีแบบบันทึกเพียงชุดเดียว</li>
+            <li>กรอกวันที่รายงาน ก.ก. และผลที่ผู้บังคับบัญชาพิจารณาหรือสั่งลงโทษให้ตรงตามหนังสือหรือคำสั่งจริง</li>
+            <li>กรณีสอบสวนวินัยอย่างร้ายแรง ต้องกรอกวันที่มีมติ ก.ก. และสาระสำคัญของมติ ก.ก. ก่อนบันทึกเลขที่คำสั่ง</li>
+            <li>เลขที่คำสั่งและวันที่คำสั่งให้กรอกเมื่อมีคำสั่งแล้ว ส่วน “เรื่องเสร็จเมื่อวันที่” ให้ใช้วันที่ดำเนินการในสำนวนเสร็จสิ้นครบถ้วน</li>
+            <li>ปุ่มบันทึกในแต่ละกรอบจะบันทึกเฉพาะบุคคลที่ระบุบนหัวกรอบ หากมีผู้ถูกกล่าวหาหลายราย ให้ตรวจและบันทึกทีละราย</li>
+        </ol>
+    </details>
+{% endif %}
 
 {% if not decisionRows %}
     <div class="notice warn" style="margin-top:14px">
@@ -50,6 +52,18 @@
                 <div class="notice danger wide" data-penalty-form-error role="alert" hidden></div>
 
                 <div>
+                    <label>ขั้นตอนการพิจารณาของ ก.ก.</label>
+                    {% set savedReviewStatus = row.csc_review_status ?? '' %}
+                    <select name="csc_review_status">
+                        <option value="">-- อัตโนมัติตามข้อมูลที่บันทึก --</option>
+                        <option value="waiting_agenda" {{ savedReviewStatus == 'waiting_agenda' ? 'selected' : '' }}>รอบรรจุเข้า อ.ก.ก. วิสามัญฯ หรือ คกก.</option>
+                        <option value="pending_vote" {{ savedReviewStatus in ['pending_vote', 'waiting_resolution', 'under_review', 'scheduled'] ? 'selected' : '' }}>รอมติ อ.ก.ก. วิสามัญฯ หรือ คกก.</option>
+                        <option value="resolved" {{ savedReviewStatus == 'resolved' ? 'selected' : '' }}>มีมติแล้ว</option>
+                    </select>
+                    <small class="field-help">ระบุสถานะการบรรจุวาระหรือรอมติของ อ.ก.ก. วิสามัญฯ / คกก.</small>
+                </div>
+
+                <div>
                     <label>รายงาน ก.ก. เมื่อวันที่</label>
                     <input type="date" name="report_kk_date" value="{{ row.report_kk_date ?? '' }}">
                     <small class="field-help">วันที่ส่งหรือรายงานเรื่องต่อ ก.ก. ตามหลักฐานในสำนวน</small>
@@ -69,8 +83,8 @@
                 {% endif %}
 
                 <div>
-                    <label>ผู้บังคับบัญชาพิจารณา/สั่งลงโทษ <span class="required-mark">*</span></label>
-                    <select name="commander_decision" required>
+                    <label>ผู้บังคับบัญชาพิจารณา/สั่งลงโทษ</label>
+                    <select name="commander_decision">
                         <option value="">-- เลือกผลการพิจารณา --</option>
                         {% if savedDecision != '' and savedDecision not in decisionChoices %}
                             <option value="{{ savedDecision }}" selected>{{ savedDecision }}</option>
@@ -106,6 +120,14 @@
                 </div>
             </form>
         {% else %}
+            {% set savedReviewStatus = row.csc_review_status ?? '' %}
+            {% set reviewStageLabel = savedReviewStatus == 'waiting_agenda'
+                ? 'รอบรรจุเข้า อ.ก.ก. วิสามัญฯ หรือ คกก.'
+                : (savedReviewStatus in ['pending_vote', 'waiting_resolution', 'under_review', 'scheduled']
+                    ? 'รอมติ อ.ก.ก. วิสามัญฯ หรือ คกก.'
+                    : (savedReviewStatus == 'resolved' or (row.kk_resolution ?? '') != '' or (row.kk_resolution_date ?? '') != ''
+                        ? 'มีมติแล้ว'
+                        : '')) %}
             <dl class="meta-grid penalty-readonly-grid">
                 <div class="meta-item">
                     <dt>ผลการพิจารณา / คำสั่งลงโทษ</dt>
@@ -123,7 +145,13 @@
                     <dt>รายงาน ก.ก. เมื่อวันที่</dt>
                     <dd class="tabular">{{ (row.report_kk_date ?? '') ?: 'ยังไม่บันทึก' }}</dd>
                 </div>
-                {% if isSerious %}
+                {% if reviewStageLabel %}
+                    <div class="meta-item">
+                        <dt>ขั้นตอนการพิจารณาของ ก.ก.</dt>
+                        <dd>{{ reviewStageLabel }}</dd>
+                    </div>
+                {% endif %}
+                {% if isSerious or (row.kk_resolution_date ?? '') != '' or (row.kk_resolution ?? '') != '' %}
                     <div class="meta-item">
                         <dt>วันที่มีมติ ก.ก.</dt>
                         <dd class="tabular">{{ (row.kk_resolution_date ?? '') ?: 'ยังไม่บันทึก' }}</dd>

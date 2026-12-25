@@ -48,7 +48,8 @@ final class DashboardGatewayTest extends WriteTestCase
             file_put_contents($config, '<?php return '.var_export(['base_url'=>$match[1].'/v1', 'model'=>'synthetic', 'api_key'=>'synthetic-key'], true).';');
             $services = $this->client->getKernel()->getContainer()->get('test.service_container');
             $services->set(DashboardAssistant::class, new DashboardAssistant(new AuthSettings('prod', $this->directory.'/unused.php'),
-                new CaseRepository($this->db), new TrackRepository($this->db), $config));
+                new CaseRepository($this->db), new TrackRepository($this->db), $config,
+                $services->get(\App\Application\Query\DashboardQuery::class)));
 
             $result = $this->post([], 200, '/ai_dashboard.php');
             self::assertSame(['ok'=>true,'summary'=>'Synthetic summary'], json_decode($result->getContent(), true, flags: JSON_THROW_ON_ERROR));
@@ -63,6 +64,16 @@ final class DashboardGatewayTest extends WriteTestCase
                     'fact'=>['overdue'=>1,'within_7_days'=>0],
                     'discipline_nonserious'=>['overdue'=>0,'within_7_days'=>1],
                 ]], $stats);
+
+            // Filtered AI summary passes only aggregate counts & filter labels, never suspect names or case codes.
+            $filteredResult = $this->post(['unit' => 'สำนักงานตัวอย่าง', 'year' => '2026'], 200, '/ai_dashboard.php');
+            self::assertSame(['ok'=>true,'summary'=>'Synthetic summary'], json_decode($filteredResult->getContent(), true, flags: JSON_THROW_ON_ERROR));
+            $filteredRaw = file_get_contents($this->directory.'/posted.json');
+            self::assertStringContainsString('กลุ่มเรื่อง', $filteredRaw);
+            self::assertStringContainsString('สำนักงานตัวอย่าง', $filteredRaw);
+            self::assertStringNotContainsString('DEMO-001', $filteredRaw);
+            self::assertStringNotContainsString('บุคคลสมมติ', $filteredRaw);
+
             touch($this->directory.'/outage');
             $result = $this->post([], 503, '/ai_dashboard.php');
             self::assertSame(['ok'=>false,'message'=>'AI Gateway ไม่พร้อม กรุณาลองใหม่'], json_decode($result->getContent(), true, flags: JSON_THROW_ON_ERROR));

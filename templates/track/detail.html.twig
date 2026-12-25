@@ -1,7 +1,6 @@
 {% extends 'layout.html.twig' %}
 {% block title %}{{ title }} · BMA DCTS{% endblock %}
-{% block breadcrumb_parents %}<span class="breadcrumb-sep" aria-hidden="true">›</span><a href="{{ path('case_index') }}">สำนวนทั้งหมด</a><span class="breadcrumb-sep" aria-hidden="true">›</span><a href="{{ path('case_detail', {id: caseId}) }}">สำนวน #{{ caseId }}</a><span class="breadcrumb-sep" aria-hidden="true">›</span><a href="{{ path('case_detail', {id: caseId, page: 3}) }}">3 สอบสวนทางวินัย</a>{% endblock %}
-{% block breadcrumb %}{{ title }}{% endblock %}
+{% block page_title %}{{ title }}{% endblock %}
 {% block nav_active %}discipline_track{% endblock %}
 {% block content %}
     <section class="card hero">

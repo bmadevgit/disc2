@@ -6,6 +6,12 @@ namespace App\Infrastructure\Persistence\Repository;
 
 final class InvestigationDossierRepository extends Repository
 {
+    /** Menu 2 commander decisions that terminally close an investigation team/item without forwarding to inquiry. */
+    public const TERMINAL_COMMANDER_DECISIONS = [
+        'ยุติเรื่อง',
+        'ไม่อาจดำเนินการทางวินัยต่อไปได้',
+    ];
+
     public function find(int $id): ?array
     {
         return $this->row('SELECT * FROM uat_investigation_dossiers WHERE id=?', [$id]);
@@ -19,6 +25,135 @@ final class InvestigationDossierRepository extends Repository
     public function all(): array
     {
         return $this->rows('SELECT * FROM uat_investigation_dossiers ORDER BY id DESC');
+    }
+
+    public function delete(int $id): void
+    {
+        $this->execute('DELETE FROM uat_investigation_dossiers WHERE id=?', [$id]);
+    }
+
+    public function hasOtherDossierForCase(int $caseId, int $excludeDossierId): bool
+    {
+        return (bool)$this->execute(
+            'SELECT EXISTS(SELECT 1 FROM uat_investigation_dossier_cases WHERE case_id=? AND dossier_id<>?)',
+            [$caseId, $excludeDossierId]
+        )->fetchColumn();
+    }
+
+    /**
+     * Returns true when the dossier has already been terminated ("ยุติเรื่อง" / closed)
+     * or forwarded to Menu 3 (disciplinary inquiry / discipline stage).
+     */
+    public function isLockedFromModification(int $dossierId): bool
+    {
+        $status = $this->lifecycleStatus($dossierId);
+        return $status['is_forwarded'] || $status['is_closed'];
+    }
+
+    /**
+     * Determine whether a dossier has been forwarded to inquiry (Menu 3) or closed/terminated,
+     * along with relevant linked case & inquiry dates for duration calculation.
+     *
+     * @return array{
+     *   is_forwarded:bool,
+     *   is_closed:bool,
+     *   earliest_case_received:string,
+     *   latest_case_closed:string,
+     *   earliest_inquiry_date:string
+     * }
+     */
+    public function lifecycleStatus(int $dossierId): array
+    {
+        $caseSummary = $this->row(
+            "SELECT
+                MAX(CASE WHEN m.stage = 'discipline' OR EXISTS (
+                    SELECT 1 FROM uat_tracks t WHERE t.case_id = dc.case_id AND t.track_type <> 'fact'
+                ) THEN 1 ELSE 0 END) AS is_forwarded,
+                MAX(CASE WHEN m.stage = 'closed' THEN 1 ELSE 0 END) AS is_case_closed,
+                MIN(NULLIF(m.received_date, '')) AS earliest_received,
+                MAX(NULLIF(m.closed_at, '')) AS latest_closed
+             FROM uat_investigation_dossier_cases dc
+             LEFT JOIN uat_case_meta m ON m.case_id = dc.case_id
+             WHERE dc.dossier_id = ?",
+            [$dossierId]
+        ) ?: [];
+
+        $dossierRow = $this->find($dossierId);
+        $actionType = (string)($dossierRow['action_type'] ?? 'conduct');
+
+        $inquiryDateRow = $this->row(
+            "SELECT
+                MIN(NULLIF(o.order_date, '')) AS earliest_order_date,
+                MIN(NULLIF(t.start_date, '')) AS earliest_start_date,
+                MIN(NULLIF(SUBSTR(t.created_at, 1, 10), '')) AS earliest_created_date
+             FROM uat_investigation_dossier_cases dc
+             JOIN uat_tracks t ON t.case_id = dc.case_id AND t.track_type <> 'fact'
+             LEFT JOIN uat_committee_orders o ON o.track_id = t.id AND o.event_type = 'appoint'
+             WHERE dc.dossier_id = ?",
+            [$dossierId]
+        ) ?: [];
+
+        $isForwarded = (bool)($caseSummary['is_forwarded'] ?? false);
+        $allTeamsClosed = $actionType !== 'skip' && $this->areAllTeamsTerminallyClosed($dossierId);
+        $isClosed = !$isForwarded && ((bool)($caseSummary['is_case_closed'] ?? false) || $allTeamsClosed);
+
+        $inquiryDate = trim((string)(
+            ($inquiryDateRow['earliest_order_date'] ?? '')
+            ?: ($inquiryDateRow['earliest_start_date'] ?? '')
+            ?: ($inquiryDateRow['earliest_created_date'] ?? '')
+        ));
+
+        return [
+            'is_forwarded' => $isForwarded,
+            'is_closed' => $isClosed,
+            'earliest_case_received' => trim((string)($caseSummary['earliest_received'] ?? '')),
+            'latest_case_closed' => trim((string)($caseSummary['latest_closed'] ?? '')),
+            'earliest_inquiry_date' => $inquiryDate,
+        ];
+    }
+
+    /**
+     * Returns true iff the dossier has >= 1 team and EVERY team is terminally closed
+     * ('ยุติเรื่อง' or 'ไม่อาจดำเนินการทางวินัยต่อไปได้'). Prevents prematurely closing
+     * a multi-team dossier when only 1 of N teams is closed while another remains active.
+     */
+    public function areAllTeamsTerminallyClosed(int $dossierId): bool
+    {
+        $teams = $this->rows('SELECT id FROM uat_investigation_teams WHERE dossier_id=?', [$dossierId]);
+        if ($teams === []) {
+            return false;
+        }
+        foreach ($teams as $team) {
+            if (!self::isTeamResultTerminallyClosed($this->loadTeamResult((int)$team['id']))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** @param array<string,mixed> $result */
+    public static function isTeamResultTerminallyClosed(array $result): bool
+    {
+        if (empty($result['has_result'])) {
+            return false;
+        }
+        $cmd = trim((string)($result['commander_decision'] ?? ''));
+        $items = is_array($result['items'] ?? null) ? $result['items'] : [];
+
+        if ($items !== []) {
+            if ($cmd !== '' && !in_array($cmd, self::TERMINAL_COMMANDER_DECISIONS, true)) {
+                return false;
+            }
+            foreach ($items as $item) {
+                $itemCmd = trim((string)($item['commander_decision'] ?? ''));
+                if (!in_array($itemCmd, self::TERMINAL_COMMANDER_DECISIONS, true)) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        return in_array($cmd, self::TERMINAL_COMMANDER_DECISIONS, true);
     }
 
     public function nextSequence(): int

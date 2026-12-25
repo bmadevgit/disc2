@@ -1,100 +1,277 @@
 {% extends 'layout.html.twig' %}
 {% block title %}รายงานผลและการลงโทษ · ติดตามผลและการพิจารณาของ ก.ก. · BMA DCTS{% endblock %}
-{% block breadcrumb_parents %}<span class="breadcrumb-sep" aria-hidden="true">›</span><a href="{{ path('csc_tracking') }}">ติดตามผลและการพิจารณาของ ก.ก.</a>{% endblock %}
-{% block breadcrumb %}รายงานผลและการลงโทษ{% endblock %}
 {% block page_title %}รายงานผลและการลงโทษ{% endblock %}
 {% block nav_active %}csc_penalties{% endblock %}
 {% block content %}
-    {% set orderedCount = records|filter(r => r.order_number != '')|length %}
-    {% set finishedCount = records|filter(r => r.finished_date != '')|length %}
+    {% set penaltyRows = records ?? [] %}
+    {% set activeStage = filters.stage ?? '' %}
+    {% set baseFilterParams = {} %}
+    {% for k in ['q', 'date', 'date_from', 'date_to'] %}
+        {% if filters[k] is defined and filters[k] != '' %}
+            {% set baseFilterParams = baseFilterParams|merge({(k): filters[k]}) %}
+        {% endif %}
+    {% endfor %}
 
-    <section class="pipeline-kpi-grid" aria-label="สรุปรายงานผลและการลงโทษ">
-        <div class="metric">
-            <span>รายบุคคลทั้งหมดในชั้นคำสั่ง</span>
-            <b class="tabular">{{ records|length }}</b>
-        </div>
-        <div class="metric metric-amber">
-            <span>ออกคำสั่งลงโทษแล้ว</span>
-            <b class="tabular">{{ orderedCount }}</b>
-        </div>
-        <div class="metric metric-clear">
-            <span>รายงานผล / เสร็จสิ้นแล้ว</span>
-            <b class="tabular">{{ finishedCount }}</b>
-        </div>
-        <div class="metric metric-info">
-            <span>รอดำเนินการแจ้งผล</span>
-            <b class="tabular">{{ (records|length) - finishedCount }}</b>
-        </div>
+    <section class="pipeline-kpi-grid" aria-label="สรุปกระบวนการพิจารณาของสำนักงาน ก.ก. และผลคำสั่ง">
+        <a
+            class="metric metric-link{{ activeStage == 'agenda' ? ' is-active' }}"
+            href="{{ path('csc_penalties', activeStage == 'agenda' ? baseFilterParams : baseFilterParams|merge({stage : 'agenda'})) }}"
+            data-stat-card="agenda"
+            aria-current="{{ activeStage == 'agenda' ? 'true' : 'false' }}"
+        >
+            <span>รอบรรจุเข้า อ.ก.ก. วิสามัญฯ หรือ คกก.</span>
+            <b class="tabular">{{ stats.agenda ?? 0 }}</b>
+        </a>
+        <a
+            class="metric metric-amber metric-link{{ activeStage == 'pending_vote' ? ' is-active' }}"
+            href="{{ path('csc_penalties', activeStage == 'pending_vote' ? baseFilterParams : baseFilterParams|merge({stage : 'pending_vote'})) }}"
+            data-stat-card="pending_vote"
+            aria-current="{{ activeStage == 'pending_vote' ? 'true' : 'false' }}"
+        >
+            <span>รอมติ อ.ก.ก. วิสามัญฯ หรือ คกก.</span>
+            <b class="tabular">{{ stats.pending_vote ?? 0 }}</b>
+        </a>
+        <a
+            class="metric metric-info metric-link{{ activeStage == 'resolved' ? ' is-active' }}"
+            href="{{ path('csc_penalties', activeStage == 'resolved' ? baseFilterParams : baseFilterParams|merge({stage : 'resolved'})) }}"
+            data-stat-card="resolved"
+            aria-current="{{ activeStage == 'resolved' ? 'true' : 'false' }}"
+        >
+            <span>มีมติ</span>
+            <b class="tabular">{{ stats.resolved ?? 0 }}</b>
+        </a>
+        <a
+            class="metric metric-clear metric-link{{ activeStage == 'finalized' ? ' is-active' }}"
+            href="{{ path('csc_penalties', activeStage == 'finalized' ? baseFilterParams : baseFilterParams|merge({stage : 'finalized'})) }}"
+            data-stat-card="finalized"
+            aria-current="{{ activeStage == 'finalized' ? 'true' : 'false' }}"
+        >
+            <span>รายงานผลเรียบร้อย</span>
+            <b class="tabular">{{ stats.finalized ?? 0 }}</b>
+        </a>
     </section>
 
     <section class="card">
         <div class="card-header">
             <div>
-                <h2 class="section-title"><span class="title-accent" aria-hidden="true"></span>ทะเบียนคำสั่งลงโทษและการรายงานผล</h2>
-                <p class="card-subtitle">แสดงเลขที่คำสั่ง วันที่คำสั่ง ผลการพิจารณาของผู้บังคับบัญชา และวันที่ดำเนินการเสร็จสิ้น</p>
+                <h2 class="section-title"><span class="title-accent" aria-hidden="true"></span>ทะเบียนการพิจารณาของสำนักงาน ก.ก. และคำสั่งลงโทษ</h2>
+                <p class="card-subtitle">ติดตามสถานะการบรรจุวาระ อ.ก.ก. วิสามัญฯ / คกก. มติ ก.ก. เลขที่คำสั่งลงโทษ และผลการดำเนินการเสร็จสิ้น</p>
             </div>
-            <span class="pill workflow-neutral tabular">ทั้งหมด {{ records|length }} รายการ</span>
+            <span class="pill workflow-neutral tabular">แสดง {{ penaltyRows|length }} จาก {{ stats.total ?? 0 }} รายการ</span>
+        </div>
+
+        <div class="card-soft">
+            <form method="get" action="{{ path('csc_penalties') }}" class="grid workflow-filters case-filter-bar inq-filter-bar">
+                <div>
+                    <label>ค้นหา
+                        <input
+                            type="search"
+                            name="q"
+                            value="{{ filters.q ?? '' }}"
+                            placeholder="รหัสสำนวนสอบสวน รหัสเรื่อง รหัสสำนวนสืบสวน สถานะ มติ หรือเลขคำสั่ง"
+                            aria-label="ค้นหาจากรหัสสำนวนสอบสวน รหัสเรื่อง รหัสสำนวนสืบสวน สถานะ มติ หรือเลขคำสั่ง"
+                        ></label>
+                </div>
+                <div>
+                    <label>ขั้นตอนการพิจารณา
+                        <select name="stage">
+                            <option value="">ทั้งหมด</option>
+                            {% for value, choice in options.stage ?? {} %}
+                                <option value="{{ value }}" {{ activeStage == value ? 'selected' : '' }}>{{ choice }}</option>
+                            {% endfor %}
+                        </select>
+                    </label>
+                </div>
+                <div>
+                    <label>วันที่
+                        <select name="date">
+                            <option value="">ทั้งหมด (วันรับหนังสือ / วันที่มีมติ / วันคำสั่ง / เรื่องเสร็จ)</option>
+                            {% for value, choice in options.date ?? {} %}
+                                <option value="{{ value }}" {{ (filters.date ?? '') == value ? 'selected' : '' }}>{{ choice }}</option>
+                            {% endfor %}
+                        </select>
+                    </label>
+                </div>
+                <div>
+                    <label>ตั้งแต่วันที่
+                        <input
+                            type="date"
+                            name="date_from"
+                            value="{{ filters.date_from ?? '' }}"
+                            data-filter-date-from
+                        ></label>
+                </div>
+                <div>
+                    <label>ถึงวันที่
+                        <input
+                            type="date"
+                            name="date_to"
+                            value="{{ filters.date_to ?? '' }}"
+                            data-filter-date-to
+                        ></label>
+                </div>
+                <div class="actions case-filter-actions">
+                    <button
+                        type="submit"
+                        class="icon-action-btn icon-filter-btn tone-save"
+                        aria-label="ค้นหา"
+                        title="ค้นหา"
+                        data-tooltip="ค้นหา"
+                    >
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <circle cx="11" cy="11" r="8"/>
+                            <path d="m21 21-4.3-4.3"/>
+                        </svg>
+                    </button>
+                    <a
+                        class="icon-action-btn icon-filter-btn tone-neutral"
+                        href="{{ path('csc_penalties') }}"
+                        aria-label="ล้างตัวกรอง"
+                        title="ล้างตัวกรอง"
+                        data-tooltip="ล้างตัวกรอง"
+                    >
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
+                            <path d="M3 3v5h5"/>
+                        </svg>
+                    </a>
+                </div>
+            </form>
         </div>
 
         <div class="table-wrap">
-            <table>
+            <table id="csc-penalties-table">
                 <thead>
                     <tr>
-                        <th>เลขที่สำนวน</th>
-                        <th>ผู้ถูกกล่าวหา</th>
-                        <th>คำสั่งลงโทษ / ผลผู้บังคับบัญชา</th>
-                        <th>เลขที่คำสั่งและวันที่</th>
-                        <th>สถานะรายงานผล</th>
+                        <th>รหัส</th>
+                        <th>สถานะ</th>
+                        <th>ผลการพิจารณา</th>
                         <th class="right">จัดการ</th>
                     </tr>
                 </thead>
                 <tbody>
-                    {% for r in records %}
-                        <tr>
-                            <td>
-                                <b>{{ r.case_number }}</b>
-                                <div class="muted" style="font-size:12px">{{ r.unit }}</div>
-                            </td>
-                            <td>{{ r.subject_label }}</td>
-                            <td>
-                                {{ r.commander_decision ?: 'รอบันทึกผลการพิจารณา' }}
-                            </td>
+                    {% for r in penaltyRows %}
+                        <tr
+                            data-record-key="{{ r.record_key }}"
+                            data-case-id="{{ r.case_id }}"
+                            data-track-id="{{ r.track_id }}"
+                            data-inquiry-code="{{ r.inquiry_code }}"
+                            data-case-number="{{ r.case_number }}"
+                            data-investigation-codes="{{ (r.investigation_codes ?? [])|join(',') }}"
+                            data-penalty-stage="{{ r.penalty_stage }}"
+                        >
                             <td class="tabular">
-                                <div>{{ r.order_number ?: 'ยังไม่มีเลขที่คำสั่ง' }}</div>
-                                {% if r.order_date %}
-                                    <div class="muted" style="font-size:12px">ลงวันที่: {{ r.order_date }}</div>
-                                {% endif %}
-                            </td>
-                            <td>
-                                {% if r.finished_date %}
-                                    <span class="pill workflow-clear">รายงานผลเสร็จสิ้น</span>
-                                    <div class="muted tabular" style="font-size:11.5px;margin-top:3px">{{ r.finished_date }}</div>
-                                {% elseif r.order_number %}
-                                    <span class="pill workflow-warn">ออกคำสั่งแล้ว · รอรายงานผล</span>
+                                {% if r.track_id > 0 %}
+                                    <a
+                                        class="csc-inquiry-code-link tabular"
+                                        href="{{ path('inquiry_edit', {id: r.track_id, mode: 'view'}) }}"
+                                        title="ดูรายละเอียดสำนวนสอบสวน {{ r.inquiry_code }}"
+                                        aria-label="ดูรายละเอียดสำนวนสอบสวน {{ r.inquiry_code }}"
+                                    ><b>{{ r.inquiry_code }}</b></a>
                                 {% else %}
-                                    <span class="pill workflow-neutral">รอออกคำสั่ง</span>
+                                    <b>{{ r.inquiry_code }}</b>
+                                {% endif %}
+                                <div class="case-dossier-links">
+                                    <a
+                                        class="dossier-code-link is-case tabular"
+                                        href="{{ path('case_intake_view', {id: r.case_id, mode: 'view'}) }}"
+                                        title="ดูข้อมูลเรื่อง {{ r.case_number }}{{ r.preliminary_allegation ? ' · ' ~ r.preliminary_allegation : '' }}"
+                                        aria-label="ดูข้อมูลเรื่อง {{ r.case_number }}"
+                                    >{{ r.case_number }}</a>
+                                    {% for inv in r.investigation_dossiers ?? [] %}
+                                        <span class="csc-code-sep" aria-hidden="true">·</span>
+                                        <a
+                                            class="dossier-code-link is-investigation tabular"
+                                            href="{{ path('investigation_edit', {id: inv.id, mode: 'view'}) }}"
+                                            title="ดูข้อมูลสำนวนสืบสวน {{ inv.code }}{{ inv.definition ? ' · ' ~ inv.definition : '' }}"
+                                            aria-label="ดูข้อมูลสำนวนสืบสวน {{ inv.code }}"
+                                        >{{ inv.code }}</a>
+                                    {% endfor %}
+                                </div>
+                            </td>
+
+                            <td>
+                                <div>
+                                    <span class="pill {{ r.penalty_pill_class }}">{{ r.penalty_stage_label }}</span>
+                                </div>
+                                {% if r.kk_resolution %}
+                                    <div class="csc-resolution-summary">{{ r.kk_resolution }}</div>
+                                {% endif %}
+                                {% if r.kk_resolution_date %}
+                                    <div class="inv-meta-subline muted tabular">วันที่มติ: {{ r.kk_resolution_date }}</div>
+                                {% elseif r.csc_receipt_number or r.csc_receipt_date %}
+                                    <div class="inv-meta-subline muted tabular">
+                                        {% if r.csc_receipt_number %}เลขรับ ก.ก.: {{ r.csc_receipt_number }}{% endif %}
+                                        {% if r.csc_receipt_number and r.csc_receipt_date %} · {% endif %}
+                                        {% if r.csc_receipt_date %}{{ r.csc_receipt_date }}{% endif %}
+                                    </div>
+                                {% elseif r.agency_dispatch_date %}
+                                    <div class="inv-meta-subline muted tabular">ส่ง ก.ก.: {{ r.agency_dispatch_date }}</div>
                                 {% endif %}
                             </td>
+
+                            <td>
+                                <div class="csc-outcome-stack">
+                                    {% if r.commander_decision %}
+                                        <div>
+                                            <span class="pill {{ r.commander_decision_pill_class }}">{{ r.commander_decision }}</span>
+                                        </div>
+                                    {% endif %}
+                                    {% if r.order_number or r.order_date %}
+                                        <div class="inv-meta-subline tabular csc-order-line">
+                                            {{ r.order_number ?: '-' }}{% if r.order_date %} / {{ r.order_date }}{% endif %}
+                                        </div>
+                                    {% endif %}
+                                    {% if r.finished_date %}
+                                        <div class="csc-completion-line tabular">
+                                            <span class="pill pill-tone-green">รายงานผลเสร็จสิ้น</span>
+                                            <span class="muted">{{ r.finished_date }}</span>
+                                        </div>
+                                    {% elseif r.order_number or r.commander_decision %}
+                                        <div class="csc-completion-line">
+                                            <span class="pill pill-tone-amber">ออกคำสั่งแล้ว · รอรายงานผล</span>
+                                        </div>
+                                    {% else %}
+                                        <span class="muted">รอผลการพิจารณา</span>
+                                    {% endif %}
+                                </div>
+                            </td>
+
                             <td class="right">
-                                <div class="actions" style="justify-content:flex-end;margin-top:0">
+                                <div class="role-row-actions">
                                     <button
                                         type="button"
-                                        class="btn small secondary"
+                                        class="icon-action-btn"
                                         data-open-penalty-modal
                                         data-case-id="{{ r.case_id }}"
                                         data-page="4"
                                         data-url="{{ path('case_detail', {id: r.case_id, page: 4}) }}"
                                         data-modal-url="{{ path('csc_penalty_order_modal', {id: r.case_id}) }}"
+                                        data-inquiry-code="{{ r.inquiry_code }}"
                                         data-case-number="{{ r.case_number }}"
                                         data-case-unit="{{ r.unit }}"
-                                    >จัดการคำสั่ง</button>
+                                        title="ดูรายละเอียดคำสั่งและผลการพิจารณา"
+                                        aria-label="ดูรายละเอียดคำสั่งและผลการพิจารณา"
+                                        data-tooltip="ดูรายละเอียดคำสั่งและผลการพิจารณา"
+                                    >
+                                        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/>
+                                            <circle cx="12" cy="12" r="3"/>
+                                        </svg>
+                                    </button>
                                 </div>
                             </td>
                         </tr>
                     {% endfor %}
-                    {% if not records %}
+                    {% if not penaltyRows %}
                         <tr>
-                            <td colspan="6" class="muted" style="text-align:center;padding:28px 16px">ยังไม่มีข้อมูลคำสั่งลงโทษในขอบเขตสิทธิ์</td>
+                            <td colspan="4" class="muted" style="text-align:center;padding:28px 16px">
+                                {% if (stats.total ?? 0) > 0 %}
+                                    ไม่พบรายการพิจารณาของสำนักงาน ก.ก. ที่ตรงกับการค้นหา
+                                {% else %}
+                                    ยังไม่มีสำนวนที่เข้าสู่ชั้นพิจารณาของสำนักงาน ก.ก. ในขอบเขตสิทธิ์
+                                {% endif %}
+                            </td>
                         </tr>
                     {% endif %}
                 </tbody>
@@ -108,7 +285,7 @@
                 <div class="penalty-modal-heading">
                     <h2 id="penalty-modal-title" class="section-title" style="margin:0">
                         <span class="title-accent" aria-hidden="true"></span>
-                        คำสั่งและรายงาน ก.ก.
+                        รายละเอียดคำสั่งและผลการพิจารณา ก.ก.
                     </h2>
                     <div class="penalty-modal-meta">
                         <span id="penalty-modal-case-badge" class="pill workflow-neutral tabular"></span>
@@ -135,5 +312,15 @@
         </div>
     </dialog>
 
-    <script src="{{ asset('assets/workflow.js') }}?v=penalty-modal-v1" defer></script>
+    <script>
+        window.addEventListener("DOMContentLoaded", () => {
+            const fromAlt = document.querySelector("[data-filter-date-from]")
+                ?._flatpickr?.altInput;
+            const toAlt = document.querySelector("[data-filter-date-to]")?._flatpickr
+                ?.altInput;
+            if (fromAlt) fromAlt.placeholder = "เลือกวันที่เริ่มต้น (พ.ศ.)";
+            if (toAlt) toAlt.placeholder = "เลือกวันที่สิ้นสุด (พ.ศ.)";
+        });
+    </script>
+    <script src="{{ asset('assets/workflow.js') }}?v=penalty-modal-v3" defer></script>
 {% endblock %}

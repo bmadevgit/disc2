@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
-use App\Application\Command\{SaveInvestigationDossier, WriteFailure};
+use App\Application\Command\{DeleteInvestigationDossier, SaveInvestigationDossier, WriteFailure};
 use App\Application\Query\{InvestigationDossierQuery, WorkflowPipelineQuery};
 use App\Form\InvestigationDossierForm;
 use App\Security\{CaseVoter, User};
@@ -48,9 +48,11 @@ final class InvestigationDossierController extends AbstractController
             return new Response('ไม่มีสิทธิ์เข้าดูสำนวนสืบสวนนี้', 403);
         }
 
+        $requestedView = $request->query->getString('mode') === 'view';
+
         return $this->render('investigations/create.html.twig', [
             'mode' => 'edit',
-            'edit' => $loaded['edit'],
+            'edit' => !$requestedView && $loaded['edit'],
             'dossier' => $loaded['dossier'],
             'linked_case_ids' => $loaded['linked_case_ids'],
             'suspects' => $loaded['suspects'],
@@ -58,6 +60,30 @@ final class InvestigationDossierController extends AbstractController
             'activity_logs' => $loaded['activity_logs'],
             'cases' => $pipeline->intakeCases($user->scope),
         ]);
+    }
+
+    public function delete(
+        int $id,
+        Request $request,
+        #[CurrentUser] User $user,
+        DeleteInvestigationDossier $delete,
+    ): Response {
+        $wantsJson = $request->isXmlHttpRequest()
+            || str_contains((string)$request->headers->get('Accept', ''), 'application/json');
+
+        try {
+            $delete->run($user, $id);
+            if ($wantsJson) {
+                return new JsonResponse(['ok' => true, 'message' => 'ลบสำนวนสืบสวนเรียบร้อยแล้ว']);
+            }
+            return $this->redirectToRoute('investigation_index', ['deleted' => 1]);
+        } catch (WriteFailure $error) {
+            $status = (int)$error->getCode() ?: 422;
+            if ($wantsJson) {
+                return new JsonResponse(['ok' => false, 'message' => $error->getMessage()], $status);
+            }
+            return WriteErrorResponse::from($error);
+        }
     }
 
     public function save(

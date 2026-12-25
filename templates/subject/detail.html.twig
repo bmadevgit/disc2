@@ -1,7 +1,5 @@
 {% extends 'layout.html.twig' %}
 {% block title %}{{ person ? 'รายละเอียดรายบุคคล' : 'ผู้ถูกกล่าวหาในสำนวน' }} · BMA DCTS{% endblock %}
-{% block breadcrumb_parents %}<span class="breadcrumb-sep" aria-hidden="true">›</span><a href="{{ path('case_index') }}">สำนวนทั้งหมด</a><span class="breadcrumb-sep" aria-hidden="true">›</span><a href="{{ path('case_detail', {id: caseId}) }}">สำนวน {{ case['เลขที่สำนวน'] ?: '#' ~ caseId }}</a>{% if person %}<span class="breadcrumb-sep" aria-hidden="true">›</span><a href="{{ path('subject_detail', {case_id: caseId}) }}">ผู้ถูกกล่าวหาในสำนวน</a>{% endif %}{% endblock %}
-{% block breadcrumb %}{{ person ? person.label : 'ผู้ถูกกล่าวหาในสำนวน' }}{% endblock %}
 {% block page_title %}{{ person ? 'รายละเอียดรายบุคคล' : 'ผู้ถูกกล่าวหาในสำนวน' }}{% endblock %}
 {% block nav_active %}subject_detail{% endblock %}
 {% block content %}

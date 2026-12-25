@@ -15,12 +15,12 @@ use Symfony\Component\HttpFoundation\{Request, Response};
 
 final class AdminDashboardController extends AbstractController
 {
-    public function __invoke(#[CurrentUser] User $user, DashboardQuery $query): Response
+    public function __invoke(Request $request, #[CurrentUser] User $user, DashboardQuery $query): Response
     {
         if (!$this->isGranted(CaseVoter::DASHBOARD)) {
             return $this->redirectToRoute('case_index');
         }
-        return $this->render('admin/dashboard.html.twig', $query->fetch($user->scope));
+        return $this->render('admin/dashboard.html.twig', $query->fetch($user->scope, $request->query->all()));
     }
 
     public function roles(Request $request, AccessAssignmentRepository $assignments, RoleAuditLogRepository $auditLogs): Response

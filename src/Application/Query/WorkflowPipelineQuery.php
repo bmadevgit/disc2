@@ -74,14 +74,41 @@ final readonly class WorkflowPipelineQuery
     {
         $identity = $scope->canAdminister();
         $teamsByCase = [];
+        $menu2GroundByCase = [];
+        $menu2SkipByCase = [];
         foreach ($this->dossiers->all() as $dossierRow) {
             $dId = (int)$dossierRow['id'];
+            $teams = $this->dossiers->teamsWithDetails($dId);
             $teamLabels = array_map(
                 static fn (array $t): string => (string)$t['display_title'],
-                $this->dossiers->teamsWithDetails($dId)
+                $teams
             );
+            $isSkipDossier = (string)($dossierRow['action_type'] ?? '') === 'skip';
+            $dossierHasGround = false;
+            foreach ($teams as $team) {
+                $res = is_array($team['result'] ?? null) ? $team['result'] : [];
+                if (trim((string)($res['report_outcome'] ?? '')) === 'มีมูล') {
+                    $dossierHasGround = true;
+                    break;
+                }
+                foreach ($res['items'] ?? [] as $ri) {
+                    if (
+                        trim((string)($ri['report_outcome'] ?? '')) === 'มีมูล'
+                        || trim((string)($ri['commander_decision'] ?? '')) === 'ดำเนินการทางวินัย'
+                    ) {
+                        $dossierHasGround = true;
+                        break 2;
+                    }
+                }
+            }
             foreach ($this->dossiers->linkedCaseIds($dId) as $cid) {
                 $teamsByCase[$cid] = array_values(array_unique(array_merge($teamsByCase[$cid] ?? [], $teamLabels)));
+                if ($isSkipDossier) {
+                    $menu2SkipByCase[$cid] = true;
+                }
+                if ($dossierHasGround) {
+                    $menu2GroundByCase[$cid] = true;
+                }
             }
         }
         $dossiers = [];
@@ -106,8 +133,8 @@ final readonly class WorkflowPipelineQuery
                     $subjectRows[] = $person + ['finding' => $key];
                 }
             }
-            $hasGround = ($counts['ground'] ?? 0) > 0;
-            $skipped = $track !== null && ($track['process_mode'] ?? '') === 'skip';
+            $hasGround = ($counts['ground'] ?? 0) > 0 || !empty($menu2GroundByCase[$caseId]);
+            $skipped = ($track !== null && ($track['process_mode'] ?? '') === 'skip') || !empty($menu2SkipByCase[$caseId]);
             $qualifiedForInquiry = $hasGround || $skipped;
             $canEdit = ($case['submitted_by_id'] ?? '') !== '' && (string)$case['submitted_by_id'] === $scope->actorId;
             $dossiers[] = [

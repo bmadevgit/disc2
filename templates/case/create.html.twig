@@ -2,8 +2,6 @@
 {% set isEdit = (mode ?? 'create') == 'edit' %}
 {% set canEdit = edit ?? true %}
 {% block title %}{{ isEdit ? ('ข้อมูลเรื่อง ' ~ intake.case_number ~ ' · ทะเบียนเรื่อง') : 'รับเรื่อง · ทะเบียนเรื่อง' }} · BMA DCTS{% endblock %}
-{% block breadcrumb_parents %}<span class="breadcrumb-sep" aria-hidden="true">›</span><a href="{{ path('case_index') }}">ทะเบียนเรื่อง</a>{% if isEdit %}<span class="breadcrumb-sep" aria-hidden="true">›</span><a href="{{ path('case_index') }}">เรื่องทั้งหมด</a>{% endif %}{% endblock %}
-{% block breadcrumb %}{{ isEdit ? intake.case_number : 'รับเรื่อง' }}{% endblock %}
 {% block page_title %}{{ isEdit ? ((canEdit ? 'ทะเบียนเรื่อง — ดู / แก้ไขเรื่อง ' : 'ทะเบียนเรื่อง: ดูข้อมูลเรื่อง ') ~ intake.case_number) : 'ทะเบียนเรื่อง: รับเรื่อง' }}{% endblock %}
 {% block nav_active %}{{ isEdit ? 'case_intake_view' : 'case_create' }}{% endblock %}
 {% block content %}
@@ -397,12 +395,19 @@
             <span class="save-help">
                 {% if canEdit %}
                     ช่องที่มีเครื่องหมาย <span class="required-mark">*</span> จำเป็นต้องกรอกให้ครบถ้วนก่อนบันทึก
+                {% elseif requestedView ?? false and (canModify ?? false) %}
+                    โหมดดูรายละเอียด — กด “แก้ไขข้อมูลเรื่อง” หากต้องการแก้ไขข้อมูล
+                {% elseif isLinkedToDossier ?? false and caseId and is_granted('CASE_WRITE', caseId) %}
+                    โหมดอ่านอย่างเดียว — เรื่องนี้จัดเข้าสำนวนแล้ว ไม่สามารถแก้ไขจากทะเบียนเรื่องได้
                 {% else %}
                     โหมดอ่านอย่างเดียว — ท่านไม่มีสิทธิ์แก้ไขข้อมูลเรื่องนี้
                 {% endif %}
             </span>
             <div class="actions" style="margin-top: 0">
                 <a class="btn gray" href="{{ path('case_index') }}">{{ isEdit ? '← กลับหน้ารายการเรื่องทั้งหมด' : 'ยกเลิก' }}</a>
+                {% if not canEdit and (requestedView ?? false) and (canModify ?? false) %}
+                    <a class="btn secondary" href="{{ path('case_intake_view', {id: caseId}) }}">แก้ไขข้อมูลเรื่อง</a>
+                {% endif %}
                 {% if canEdit %}
                     <button type="submit" class="btn green" id="create-case-button">{{ isEdit ? 'บันทึกการแก้ไข' : 'บันทึกรับเรื่อง' }}</button>
                 {% endif %}

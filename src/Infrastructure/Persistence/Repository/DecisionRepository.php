@@ -53,4 +53,200 @@ final class DecisionRepository extends Repository
             [$trackId, $caseId, $subjectId, $route, $fields['report_kk_date'], $fields['kk_resolution_date'], $fields['kk_resolution'],
             $fields['commander_decision'], $fields['order_number'], $fields['order_date'], $fields['finished_date']]);
     }
+
+    /**
+     * Upsert Agency -> CSC dispatch fields on uat_decisions while preserving existing
+     * CSC resolution and penalty order fields, returning the decision row ID.
+     */
+    public function saveDispatchFields(
+        int $caseId,
+        int $trackId,
+        int $subjectId,
+        string $route,
+        string $proposalLetterNumber,
+        string $reportKkDate,
+    ): int {
+        $this->execute(
+            'INSERT INTO uat_decisions(track_id,case_id,subject_id,route_type,proposal_letter_number,report_kk_date)
+             VALUES(?,?,?,?,?,?)
+             ON CONFLICT(track_id,subject_id) DO UPDATE SET
+                proposal_letter_number=excluded.proposal_letter_number,
+                report_kk_date=excluded.report_kk_date',
+            [$trackId, $caseId, $subjectId, $route, $proposalLetterNumber, $reportKkDate]
+        );
+        $row = $this->row('SELECT id FROM uat_decisions WHERE track_id=? AND subject_id=?', [$trackId, $subjectId]);
+        return (int)($row['id'] ?? 0);
+    }
+
+    public function findByTrackAndSubject(int $trackId, int $subjectId): ?array
+    {
+        return $this->row('SELECT * FROM uat_decisions WHERE track_id=? AND subject_id=?', [$trackId, $subjectId]);
+    }
+
+    private function hasHistoryColumns(): bool
+    {
+        $cols = $this->rows('PRAGMA table_info(uat_kk_reports)');
+        $names = array_column($cols, 'name');
+        return in_array('dispatch_letter_number', $names, true)
+            && in_array('delivery_channel', $names, true)
+            && in_array('recorded_by_name', $names, true);
+    }
+
+    /** Upsert the latest CSC receipt/report record in uat_kk_reports for a decision. */
+    public function saveLatestReport(
+        int $decisionId,
+        string $letterNumber,
+        string $reportDate,
+        string $status,
+        string $resolutionDate,
+        string $resolutionText,
+        string $note,
+        string $dispatchLetterNumber = '',
+        string $dispatchDate = '',
+        string $deliveryChannel = '',
+        string $recordedById = '',
+        string $recordedByName = '',
+    ): void {
+        $existing = $this->row(
+            'SELECT id, sequence_no FROM uat_kk_reports WHERE decision_id=? ORDER BY sequence_no DESC, id DESC LIMIT 1',
+            [$decisionId]
+        );
+        $hasHistory = $this->hasHistoryColumns();
+        if ($existing !== null) {
+            if ($hasHistory) {
+                $this->execute(
+                    'UPDATE uat_kk_reports
+                     SET letter_number=?, report_date=?, status=?, resolution_date=?, resolution_text=?, note=?,
+                         dispatch_letter_number=?, dispatch_date=?, delivery_channel=?, recorded_by_id=?, recorded_by_name=?
+                     WHERE id=?',
+                    [
+                        $letterNumber,
+                        $reportDate,
+                        $status,
+                        $resolutionDate,
+                        $resolutionText,
+                        $note,
+                        $dispatchLetterNumber,
+                        $dispatchDate,
+                        $deliveryChannel,
+                        $recordedById,
+                        $recordedByName,
+                        (int)$existing['id'],
+                    ]
+                );
+                return;
+            }
+            $this->execute(
+                'UPDATE uat_kk_reports
+                 SET letter_number=?, report_date=?, status=?, resolution_date=?, resolution_text=?, note=?
+                 WHERE id=?',
+                [$letterNumber, $reportDate, $status, $resolutionDate, $resolutionText, $note, (int)$existing['id']]
+            );
+            return;
+        }
+        if ($hasHistory) {
+            $this->execute(
+                'INSERT INTO uat_kk_reports(
+                    decision_id, sequence_no, report_date, letter_number, status, resolution_date, resolution_text, note,
+                    dispatch_letter_number, dispatch_date, delivery_channel, recorded_by_id, recorded_by_name
+                 ) VALUES(?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                [
+                    $decisionId,
+                    $reportDate,
+                    $letterNumber,
+                    $status,
+                    $resolutionDate,
+                    $resolutionText,
+                    $note,
+                    $dispatchLetterNumber,
+                    $dispatchDate,
+                    $deliveryChannel,
+                    $recordedById,
+                    $recordedByName,
+                ]
+            );
+            return;
+        }
+        $this->execute(
+            'INSERT INTO uat_kk_reports(decision_id, sequence_no, report_date, letter_number, status, resolution_date, resolution_text, note)
+             VALUES(?, 1, ?, ?, ?, ?, ?, ?)',
+            [$decisionId, $reportDate, $letterNumber, $status, $resolutionDate, $resolutionText, $note]
+        );
+    }
+
+    /** Append a new chronological CSC dispatch/receipt entry in uat_kk_reports for a decision. */
+    public function appendReport(
+        int $decisionId,
+        string $letterNumber,
+        string $reportDate,
+        string $status,
+        string $resolutionDate,
+        string $resolutionText,
+        string $note,
+        string $dispatchLetterNumber = '',
+        string $dispatchDate = '',
+        string $deliveryChannel = '',
+        string $recordedById = '',
+        string $recordedByName = '',
+    ): void {
+        $nextSeq = (int)($this->row(
+            'SELECT COALESCE(MAX(sequence_no), 0) + 1 AS next_seq FROM uat_kk_reports WHERE decision_id=?',
+            [$decisionId]
+        )['next_seq'] ?? 1);
+        if ($this->hasHistoryColumns()) {
+            $this->execute(
+                'INSERT INTO uat_kk_reports(
+                    decision_id, sequence_no, report_date, letter_number, status, resolution_date, resolution_text, note,
+                    dispatch_letter_number, dispatch_date, delivery_channel, recorded_by_id, recorded_by_name
+                 ) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                [
+                    $decisionId,
+                    $nextSeq,
+                    $reportDate,
+                    $letterNumber,
+                    $status,
+                    $resolutionDate,
+                    $resolutionText,
+                    $note,
+                    $dispatchLetterNumber,
+                    $dispatchDate,
+                    $deliveryChannel,
+                    $recordedById,
+                    $recordedByName,
+                ]
+            );
+            return;
+        }
+        $this->execute(
+            'INSERT INTO uat_kk_reports(decision_id, sequence_no, report_date, letter_number, status, resolution_date, resolution_text, note)
+             VALUES(?, ?, ?, ?, ?, ?, ?, ?)',
+            [$decisionId, $nextSeq, $reportDate, $letterNumber, $status, $resolutionDate, $resolutionText, $note]
+        );
+    }
+
+    /** Update the CSC review stage (waiting_agenda / pending_vote / resolved) on the latest uat_kk_reports row. */
+    public function saveReviewStatus(int $decisionId, string $status, string $resolutionDate = '', string $resolutionText = ''): void
+    {
+        $existing = $this->row(
+            'SELECT * FROM uat_kk_reports WHERE decision_id=? ORDER BY sequence_no DESC LIMIT 1',
+            [$decisionId]
+        );
+        if ($existing !== null) {
+            $this->execute(
+                'UPDATE uat_kk_reports SET status=?, resolution_date=?, resolution_text=? WHERE id=?',
+                [
+                    $status,
+                    $resolutionDate !== '' ? $resolutionDate : (string)($existing['resolution_date'] ?? ''),
+                    $resolutionText !== '' ? $resolutionText : (string)($existing['resolution_text'] ?? ''),
+                    (int)$existing['id'],
+                ]
+            );
+            return;
+        }
+        $this->execute(
+            'INSERT INTO uat_kk_reports(decision_id, sequence_no, report_date, letter_number, status, resolution_date, resolution_text, note)
+             VALUES(?, 1, "", "", ?, ?, ?, "")',
+            [$decisionId, $status, $resolutionDate, $resolutionText]
+        );
+    }
 }

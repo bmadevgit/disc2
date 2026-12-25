@@ -22,7 +22,8 @@ final class TrackController extends AbstractController
         if (!$type || $type === TrackType::Fact) {
             throw $this->createAccessDeniedException();
         }
-        $data = $query->fetch($caseId, $type, ReadParameters::integer($request, 'track_id'), $this->isGranted(CaseVoter::WRITE, $caseId));
+        $requestedView = $request->query->getString('mode') === 'view';
+        $data = $query->fetch($caseId, $type, ReadParameters::integer($request, 'track_id'), !$requestedView && $this->isGranted(CaseVoter::WRITE, $caseId));
         if ($data === null) {
             return new Response('ไม่พบกระบวนการสอบสวน', 404);
         }

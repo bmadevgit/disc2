@@ -22,6 +22,42 @@ final class TrackRepository extends Repository
         return $this->row('SELECT * FROM uat_tracks WHERE case_id=? AND id=?', [$caseId, $trackId]);
     }
 
+    public function findDisciplineById(int $trackId): ?array
+    {
+        return $this->row("SELECT * FROM uat_tracks WHERE id=? AND track_type<>'fact'", [$trackId]);
+    }
+
+    public function decisionsForTrack(int $trackId): array
+    {
+        return $this->rows('SELECT * FROM uat_decisions WHERE track_id=? ORDER BY id', [$trackId]);
+    }
+
+    public function hasKkReportsForTrack(int $trackId): bool
+    {
+        return (bool)$this->execute(
+            'SELECT EXISTS(
+                SELECT 1
+                FROM uat_kk_reports r
+                JOIN uat_decisions d ON d.id = r.decision_id
+                WHERE d.track_id = ?
+            )',
+            [$trackId]
+        )->fetchColumn();
+    }
+
+    public function hasEscalationReference(int $trackId): bool
+    {
+        return (bool)$this->execute(
+            'SELECT EXISTS(SELECT 1 FROM uat_escalations WHERE from_track_id=? OR to_track_id=?)',
+            [$trackId, $trackId]
+        )->fetchColumn();
+    }
+
+    public function deleteDisciplineTrack(int $trackId): void
+    {
+        $this->execute("DELETE FROM uat_tracks WHERE id=? AND track_type<>'fact'", [$trackId]);
+    }
+
     public function disciplineForCase(int $caseId): array
     {
         return $this->rows("SELECT * FROM uat_tracks WHERE case_id=? AND track_type<>'fact' ORDER BY track_type,set_no", [$caseId]);
@@ -164,5 +200,10 @@ final class TrackRepository extends Repository
     public function saveTeamDefinition(int $trackId, string $definition): void
     {
         $this->execute('UPDATE uat_tracks SET team_definition=? WHERE id=?', [$definition, $trackId]);
+    }
+
+    public function deleteFactTracksForCase(int $caseId): void
+    {
+        $this->execute("DELETE FROM uat_tracks WHERE case_id=? AND track_type='fact'", [$caseId]);
     }
 }

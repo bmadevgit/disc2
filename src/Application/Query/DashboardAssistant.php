@@ -14,19 +14,24 @@ use InvalidArgumentException;
 
 final readonly class DashboardAssistant
 {
-    public function __construct(private AuthSettings $settings, private CaseRepository $cases,
-        private TrackRepository $tracks, private string $configFile)
-    {
+    public function __construct(
+        private AuthSettings $settings,
+        private CaseRepository $cases,
+        private TrackRepository $tracks,
+        private string $configFile,
+        private ?DashboardQuery $dashboard = null,
+    ) {
     }
 
-    public function summarize(CaseScope $scope): array
+    /** @param array<string,mixed> $filters */
+    public function summarize(CaseScope $scope, array $filters = []): array
     {
         $config = !$this->settings->isDemo() && is_file($this->configFile) ? require $this->configFile : [];
         if (empty($config['base_url']) || empty($config['api_key'])) {
             return ['ok'=>false, 'message'=>'ยังไม่ได้ตั้งค่าผู้ช่วย AI'];
         }
 
-        $data = $this->statistics($scope);
+        $data = $this->statistics($scope, $filters);
         $payload = ['model'=>$config['model'] ?? '', 'temperature'=>0.2, 'max_tokens'=>700,
             'chat_template_kwargs'=>['enable_thinking'=>false], 'messages'=>[
                 ['role'=>'system', 'content'=>'คุณเป็นผู้ช่วยสรุป Dashboard ระบบสำนวนวินัย UAT ใช้เฉพาะสถิติที่ไม่ระบุตัวบุคคล ตอบภาษาไทยแบบกระชับ 4-6 ข้อ โดยสรุปภาพรวม ความเสี่ยงของกำหนดเวลา และสิ่งที่ควรติดตาม ห้ามเดาข้อเท็จจริง ห้ามให้ความเห็นทางกฎหมาย และห้ามกล่าวถึงหรือร้องขอข้อมูลส่วนบุคคล'],
@@ -47,8 +52,56 @@ final readonly class DashboardAssistant
         return ['ok'=>true, 'summary'=>trim($answer)];
     }
 
-    private function statistics(CaseScope $scope): array
+    /**
+     * Build strictly aggregate, non-PII statistics for AI summary.
+     *
+     * @param array<string,mixed> $filters
+     * @return array<string,mixed>
+     */
+    private function statistics(CaseScope $scope, array $filters = []): array
     {
+        $hasFilter = trim((string)($filters['unit'] ?? '')) !== ''
+            || trim((string)($filters['month'] ?? '')) !== ''
+            || trim((string)($filters['year'] ?? '')) !== '';
+
+        if ($this->dashboard !== null && $hasFilter) {
+            $data = $this->dashboard->fetch($scope, $filters);
+            $stats = $data['stats'];
+            $groups = $data['groups'];
+            $sla = $data['sla'];
+            $activeFilters = $data['filters'];
+
+            $payload = [
+                'จำนวนสำนวนทั้งหมด' => (int)$stats['total'],
+                'ปิดสำนวนแล้ว' => (int)$groups['cases']['closed'],
+                'อยู่ชั้นสอบสวนทางวินัย' => (int)$groups['inquiries']['in_progress'],
+                'ยังไม่ปิดสำนวน' => (int)$stats['total'] - (int)$groups['cases']['closed'],
+                'กำหนดเวลาเกินแล้ว' => (int)$sla['overdue'],
+                'กำหนดเวลาภายใน 7 วัน' => (int)$sla['within_7_days'],
+                'แยกตามกระบวนการ' => $sla['by_process'],
+                'สรุปตามกลุ่มงาน' => [
+                    'กลุ่มเรื่อง' => $groups['cases'],
+                    'กลุ่มสำนวนสืบสวน' => $groups['investigations'],
+                    'กลุ่มสำนวนสอบสวน' => $groups['inquiries'],
+                    'กลุ่มวินัย' => $groups['discipline'],
+                ],
+            ];
+            $filterContext = [];
+            if ($activeFilters['unit'] !== '') {
+                $filterContext['หน่วยงาน'] = $activeFilters['unit'];
+            }
+            if ($activeFilters['month'] !== '') {
+                $filterContext['เดือน'] = DashboardQuery::THAI_MONTHS[$activeFilters['month']] ?? $activeFilters['month'];
+            }
+            if ($activeFilters['year'] !== '') {
+                $filterContext['ปี'] = $data['options']['year'][$activeFilters['year']] ?? $activeFilters['year'];
+            }
+            if ($filterContext !== []) {
+                $payload['ตัวกรอง'] = $filterContext;
+            }
+            return $payload;
+        }
+
         $counts = $this->cases->dashboardCounts($scope);
         $overdue = $soon = 0;
         $byProcess = [];

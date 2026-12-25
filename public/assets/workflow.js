@@ -2034,10 +2034,13 @@ document.querySelectorAll('form[data-deadline]').forEach(form => {
         }
     }
 
-    function setHeaderMeta(caseNumber, unit, fullUrl, editState) {
+    function setHeaderMeta(caseNumber, unit, fullUrl, editState, inquiryCode = '') {
         if (caseBadge) {
-            const label = caseNumber ? `สำนวน ${caseNumber}` : 'สำนวน';
-            caseBadge.textContent = unit ? `${label} · ${unit}` : label;
+            const parts = [];
+            if (inquiryCode) parts.push(`สำนวนสอบสวน ${inquiryCode}`);
+            if (caseNumber) parts.push(`เรื่อง ${caseNumber}`);
+            if (unit) parts.push(unit);
+            caseBadge.textContent = parts.length > 0 ? parts.join(' · ') : 'สำนวน';
         }
         if (fullLink) {
             fullLink.href = fullUrl || '#';
@@ -2080,14 +2083,19 @@ document.querySelectorAll('form[data-deadline]').forEach(form => {
             errorBox.textContent = '';
         }
         const decisionEl = form.elements.commander_decision;
-        if (decisionEl && !decisionEl.value.trim()) {
-            showFormError(form, 'กรุณาเลือกผลการพิจารณา/คำสั่งลงโทษของผู้บังคับบัญชา', decisionEl);
-            return false;
-        }
+        const reviewEl = form.elements.csc_review_status;
         const resolutionEl = form.elements.kk_resolution;
         const resolutionDateEl = form.elements.kk_resolution_date;
         const orderNo = (form.elements.order_number?.value || '').trim();
         const orderDate = (form.elements.order_date?.value || '').trim();
+        const hasReviewOrResolution =
+            Boolean(reviewEl && reviewEl.value.trim()) ||
+            Boolean(resolutionEl && resolutionEl.value.trim()) ||
+            Boolean(resolutionDateEl && resolutionDateEl.value.trim());
+        if (decisionEl && !decisionEl.value.trim() && !hasReviewOrResolution) {
+            showFormError(form, 'กรุณาเลือกขั้นตอนการพิจารณา ก.ก. บันทึกมติ ก.ก. หรือเลือกผลการพิจารณาของผู้บังคับบัญชา', decisionEl);
+            return false;
+        }
         if ((orderNo || orderDate) && resolutionEl && (!resolutionEl.value.trim() || !(resolutionDateEl?.value || '').trim())) {
             showFormError(
                 form,
@@ -2188,6 +2196,7 @@ document.querySelectorAll('form[data-deadline]').forEach(form => {
         lastTrigger = trigger;
         const modalUrl = trigger.dataset.modalUrl || '';
         const caseUrl = trigger.dataset.url || '#';
+        const inquiryCode = trigger.dataset.inquiryCode || '';
         const caseNumber = trigger.dataset.caseNumber || (trigger.dataset.caseId ? `#${trigger.dataset.caseId}` : '');
         const caseUnit = trigger.dataset.caseUnit || '';
 
@@ -2196,10 +2205,10 @@ document.querySelectorAll('form[data-deadline]').forEach(form => {
         }
         activeAbortController = new AbortController();
 
-        setHeaderMeta(caseNumber, caseUnit, caseUrl, null);
+        setHeaderMeta(caseNumber, caseUnit, caseUrl, null, inquiryCode);
         if (footerSaveBtn) {
             footerSaveBtn.hidden = true;
-            footerSaveBtn.disabled = false;
+            footerSaveBtn.disabled = true;
             footerSaveBtn.textContent = 'บันทึก';
         }
         renderLoading();
@@ -2229,13 +2238,16 @@ document.querySelectorAll('form[data-deadline]').forEach(form => {
                 renderError(data?.message || 'ไม่สามารถโหลดข้อมูลคำสั่งได้');
                 return;
             }
-            setHeaderMeta(data.case_number, data.unit, data.full_case_url || caseUrl, Boolean(data.edit));
+            const canEdit = Boolean(data.edit);
+            setHeaderMeta(data.case_number, data.unit, data.full_case_url || caseUrl, canEdit, inquiryCode);
             if (modalBody) {
                 modalBody.innerHTML = data.html || '';
             }
             const decisionForms = Array.from(modalBody?.querySelectorAll('[data-penalty-decision-form]') || []);
             if (footerSaveBtn) {
-                footerSaveBtn.hidden = !(data.edit && decisionForms.length > 0);
+                const showSave = canEdit && decisionForms.length > 0;
+                footerSaveBtn.hidden = !showSave;
+                footerSaveBtn.disabled = !showSave;
             }
         } catch (err) {
             if (err && err.name === 'AbortError') return;
@@ -2265,6 +2277,13 @@ document.querySelectorAll('form[data-deadline]').forEach(form => {
     dialog.addEventListener('cancel', (e) => {
         e.preventDefault();
         closeDialog();
+    });
+
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && (dialog.open || dialog.hasAttribute('open'))) {
+            e.preventDefault();
+            closeDialog();
+        }
     });
 
     modalBody?.addEventListener('submit', (e) => {

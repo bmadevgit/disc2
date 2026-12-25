@@ -1,7 +1,5 @@
 {% extends 'layout.html.twig' %}
 {% block title %}สำนวน {{ case['เลขที่สำนวน'] ?: '#' ~ id }} · BMA DCTS{% endblock %}
-{% block breadcrumb_parents %}<span class="breadcrumb-sep" aria-hidden="true">›</span><a href="{{ path('case_index') }}">สำนวนทั้งหมด</a><span class="breadcrumb-sep" aria-hidden="true">›</span><a href="{{ path('case_detail', {id: id}) }}">สำนวน {{ case['เลขที่สำนวน'] ?: '#' ~ id }}</a>{% endblock %}
-{% block breadcrumb %}{{ {1: '1 ข้อมูลสำนวน', 2: '2 สืบสวนข้อเท็จจริง', 3: '3 สอบสวนทางวินัย', 4: '4 คำสั่ง/รายงาน ก.ก.'} [page] ?? '1 ข้อมูลสำนวน' }}{% endblock %}
 {% block page_title %}สำนวน {{ case['เลขที่สำนวน'] ?: '#' ~ id }}{% endblock %}
 {% block nav_active %}case_detail{% endblock %}
 {% block content %}

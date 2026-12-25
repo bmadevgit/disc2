@@ -12,9 +12,11 @@ if (preg_match('~^/assets/(?:login\.(?:css|js)|uat\.css|workflow\.js|flatpickr-4
 }
 
 // Public application routes occupy a single path segment (plus explicit 5-stage workflow subpaths).
-$allowedMultiSegment = ['/cases/new', '/investigations/new', '/investigations/save', '/inquiries/new', '/csc/tracking', '/csc/penalties'];
+$allowedMultiSegment = ['/cases/new', '/investigations/new', '/investigations/save', '/inquiries/new', '/csc/tracking', '/csc/tracking/save', '/csc/penalties'];
 $isAllowedPath = in_array($path, $allowedMultiSegment, true)
-    || preg_match('~^/investigations/[1-9][0-9]*$~D', $path) === 1
+    || preg_match('~^/cases/[1-9][0-9]*/delete$~D', $path) === 1
+    || preg_match('~^/investigations/[1-9][0-9]*(?:/delete)?$~D', $path) === 1
+    || preg_match('~^/inquiries/[1-9][0-9]*(?:/(?:view|delete))?$~D', $path) === 1
     || preg_match('~^/csc/penalties/[1-9][0-9]*/order-modal$~D', $path) === 1
     || preg_match('~^/(?:[a-z][a-z0-9_-]*(?:\.php)?)?$~D', $path) === 1;
 if (!$isAllowedPath) {

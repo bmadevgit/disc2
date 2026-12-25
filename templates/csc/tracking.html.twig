@@ -1,96 +1,763 @@
 {% extends 'layout.html.twig' %}
 {% block title %}ติดตามสถานะส่งต่อ ก.ก. · ติดตามผลและการพิจารณาของ ก.ก. · BMA DCTS{% endblock %}
-{% block breadcrumb_parents %}<span class="breadcrumb-sep" aria-hidden="true">›</span><a href="{{ path('csc_tracking') }}">ติดตามผลและการพิจารณาของ ก.ก.</a>{% endblock %}
-{% block breadcrumb %}ติดตามสถานะส่งต่อ ก.ก.{% endblock %}
 {% block page_title %}ติดตามสถานะส่งต่อ ก.ก.{% endblock %}
 {% block nav_active %}csc_tracking{% endblock %}
 {% block content %}
-    {% set submittedCount = records|filter(r => r.report_kk_date != '' or r.reports|length > 0)|length %}
-    {% set resolvedCount = records|filter(r => r.kk_resolution != '' or r.kk_resolution_date != '')|length %}
+    {% set csrfToken = csrf_token('disc2_form') %}
+    {% set trackingRows = records ?? [] %}
+    {% set activeStatus = filters.status ?? '' %}
+    {% set baseFilterParams = {} %}
+    {% for k in ['q', 'date', 'date_from', 'date_to'] %}
+        {% if filters[k] is defined and filters[k] != '' %}
+            {% set baseFilterParams = baseFilterParams|merge({(k): filters[k]}) %}
+        {% endif %}
+    {% endfor %}
 
-    <section class="pipeline-kpi-grid" aria-label="สรุปสถานะการส่งต่อ ก.ก.">
-        <div class="metric">
-            <span>รายบุคคลที่อยู่ในชั้นพิจารณา</span>
-            <b class="tabular">{{ records|length }}</b>
-        </div>
-        <div class="metric metric-info">
-            <span>ส่งรายงาน ก.ก. แล้ว</span>
-            <b class="tabular">{{ submittedCount }}</b>
-        </div>
-        <div class="metric metric-amber">
-            <span>รอ อ.ก.ก. วิสามัญฯ / มติ ก.ก.</span>
-            <b class="tabular">{{ (records|length) - resolvedCount }}</b>
-        </div>
-        <div class="metric metric-clear">
-            <span>มีมติ ก.ก. แล้ว</span>
-            <b class="tabular">{{ resolvedCount }}</b>
-        </div>
+    {% if app.request.query.has('saved') %}
+        <div class="notice" role="status">บันทึกสถานะการส่งหนังสือถึงสำนักงาน ก.ก. เรียบร้อยแล้ว</div>
+    {% endif %}
+    <div id="csc-tracking-alert" class="notice danger" role="alert" hidden></div>
+
+    <section class="pipeline-kpi-grid" aria-label="สรุปสถานะการส่งหนังสือถึงสำนักงาน ก.ก.">
+        <a
+            class="metric metric-link{{ activeStatus == '' ? ' is-active' }}"
+            href="{{ path('csc_tracking', baseFilterParams) }}"
+            data-stat-card="total"
+            aria-current="{{ activeStatus == '' ? 'true' : 'false' }}"
+        >
+            <span>สำนวนวินัยทั้งหมด</span>
+            <b class="tabular">{{ stats.total ?? 0 }}</b>
+        </a>
+        <a
+            class="metric metric-amber metric-link{{ activeStatus == 'waiting_dispatch' ? ' is-active' }}"
+            href="{{ path('csc_tracking', activeStatus == 'waiting_dispatch' ? baseFilterParams : baseFilterParams|merge({status : 'waiting_dispatch'})) }}"
+            data-stat-card="waiting_dispatch"
+            aria-current="{{ activeStatus == 'waiting_dispatch' ? 'true' : 'false' }}"
+        >
+            <span>รอส่งสำนักงาน ก.ก.</span>
+            <b class="tabular">{{ stats.waiting_dispatch ?? 0 }}</b>
+        </a>
+        <a
+            class="metric metric-info metric-link{{ activeStatus == 'dispatched' ? ' is-active' }}"
+            href="{{ path('csc_tracking', activeStatus == 'dispatched' ? baseFilterParams : baseFilterParams|merge({status : 'dispatched'})) }}"
+            data-stat-card="dispatched"
+            aria-current="{{ activeStatus == 'dispatched' ? 'true' : 'false' }}"
+        >
+            <span>ส่งสำนักงาน ก.ก. แล้ว</span>
+            <b class="tabular">{{ stats.dispatched ?? 0 }}</b>
+        </a>
+        <a
+            class="metric metric-clear metric-link{{ activeStatus == 'received' ? ' is-active' }}"
+            href="{{ path('csc_tracking', activeStatus == 'received' ? baseFilterParams : baseFilterParams|merge({status : 'received'})) }}"
+            data-stat-card="received"
+            aria-current="{{ activeStatus == 'received' ? 'true' : 'false' }}"
+        >
+            <span>สำนักงาน ก.ก. รับหนังสือแล้ว</span>
+            <b class="tabular">{{ stats.received ?? 0 }}</b>
+        </a>
     </section>
 
     <section class="card">
         <div class="card-header">
             <div>
-                <h2 class="section-title"><span class="title-accent" aria-hidden="true"></span>ทะเบียนติดตามสถานะส่งต่อ ก.ก. (หน่วยงาน ข)</h2>
-                <p class="card-subtitle">แสดงเลขรับ ก.ก. วันที่ส่งเรื่อง สถานะ อ.ก.ก. วิสามัญฯ และมติ ก.ก. ตามขอบเขตสิทธิ์</p>
+                <h2 class="section-title"><span class="title-accent" aria-hidden="true"></span>ทะเบียนติดตามสถานะส่งต่อ ก.ก.</h2>
+                <p class="card-subtitle">ติดตามการเตรียมส่งและส่งหนังสือจากหน่วยงานถึงสำนักงาน ก.ก. รวมถึงการยืนยันเลขรับหนังสือของสำนักงาน ก.ก.</p>
             </div>
-            <span class="pill workflow-neutral tabular">ทั้งหมด {{ records|length }} รายการ</span>
+            <span class="pill workflow-neutral tabular">แสดง {{ trackingRows|length }} รายการ</span>
+        </div>
+
+        <div class="card-soft">
+            <form method="get" action="{{ path('csc_tracking') }}" class="grid workflow-filters case-filter-bar inq-filter-bar">
+                <div>
+                    <label>ค้นหา
+                        <input
+                            type="search"
+                            name="q"
+                            value="{{ filters.q ?? '' }}"
+                            placeholder="รหัสสำนวนสอบสวน รหัสเรื่อง รหัสสำนวนสืบสวน ประเภทสอบสวน หรือสถานะ"
+                            aria-label="ค้นหาจากรหัสสำนวนสอบสวน รหัสเรื่อง รหัสสำนวนสืบสวน ประเภทสอบสวน หรือสถานะ"
+                        ></label>
+                </div>
+                <div>
+                    <label>สถานะการส่งหนังสือ
+                        <select name="status">
+                            <option value="">ทั้งหมด</option>
+                            {% for value, choice in options.status ?? {} %}
+                                <option value="{{ value }}" {{ activeStatus == value ? 'selected' : '' }}>{{ choice }}</option>
+                            {% endfor %}
+                        </select>
+                    </label>
+                </div>
+                <div>
+                    <label>วันที่
+                        <select name="date">
+                            <option value="">ทั้งหมด (วันส่งออกจากหน่วยงาน / วันรับหนังสือ ก.ก.)</option>
+                            {% for value, choice in options.date ?? {} %}
+                                <option value="{{ value }}" {{ (filters.date ?? '') == value ? 'selected' : '' }}>{{ choice }}</option>
+                            {% endfor %}
+                        </select>
+                    </label>
+                </div>
+                <div>
+                    <label>ตั้งแต่วันที่
+                        <input
+                            type="date"
+                            name="date_from"
+                            value="{{ filters.date_from ?? '' }}"
+                            data-filter-date-from
+                        ></label>
+                </div>
+                <div>
+                    <label>ถึงวันที่
+                        <input
+                            type="date"
+                            name="date_to"
+                            value="{{ filters.date_to ?? '' }}"
+                            data-filter-date-to
+                        ></label>
+                </div>
+                <div class="actions case-filter-actions">
+                    <button
+                        type="submit"
+                        class="icon-action-btn icon-filter-btn tone-save"
+                        aria-label="ค้นหา"
+                        title="ค้นหา"
+                        data-tooltip="ค้นหา"
+                    >
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <circle cx="11" cy="11" r="8"/>
+                            <path d="m21 21-4.3-4.3"/>
+                        </svg>
+                    </button>
+                    <a
+                        class="icon-action-btn icon-filter-btn tone-neutral"
+                        href="{{ path('csc_tracking') }}"
+                        aria-label="ล้างตัวกรอง"
+                        title="ล้างตัวกรอง"
+                        data-tooltip="ล้างตัวกรอง"
+                    >
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
+                            <path d="M3 3v5h5"/>
+                        </svg>
+                    </a>
+                </div>
+            </form>
         </div>
 
         <div class="table-wrap">
-            <table>
+            <table id="csc-tracking-table">
                 <thead>
                     <tr>
-                        <th>เลขที่สำนวน</th>
-                        <th>ผู้ถูกกล่าวหา</th>
+                        <th>รหัสสำนวนสอบสวน</th>
                         <th>ประเภทสอบสวน</th>
-                        <th>เลขรับ / วันที่ส่ง ก.ก.</th>
-                        <th>สถานะ อ.ก.ก. วิสามัญฯ &amp; มติ ก.ก.</th>
+                        <th>สถานะ</th>
                         <th class="right">จัดการ</th>
                     </tr>
                 </thead>
                 <tbody>
-                    {% for r in records %}
-                        {% set latestReport = r.reports ? (r.reports|last) : null %}
-                        <tr>
-                            <td>
-                                <b>{{ r.case_number }}</b>
-                                <div class="muted" style="font-size:12px">{{ r.unit }}</div>
-                            </td>
-                            <td>{{ r.subject_label }}</td>
-                            <td>
-                                <span class="pill {{ r.is_serious ? 'workflow-alert' : 'workflow-stage' }}">
-                                    {{ r.is_serious ? 'วินัยอย่างร้ายแรง' : 'วินัยอย่างไม่ร้ายแรง' }}
-                                </span>
-                            </td>
+                    {% for r in trackingRows %}
+                        <tr
+                            data-record-key="{{ r.record_key }}"
+                            data-case-id="{{ r.case_id }}"
+                            data-track-id="{{ r.track_id }}"
+                            data-inquiry-code="{{ r.inquiry_code }}"
+                            data-case-number="{{ r.case_number }}"
+                            data-investigation-codes="{{ (r.investigation_codes ?? [])|join(',') }}"
+                            data-dispatch-status="{{ r.dispatch_status }}"
+                            data-search-text="{{ r.search_text ?? '' }}"
+                        >
                             <td class="tabular">
-                                <div>เลขหนังสือ/เลขรับ: {{ latestReport ? (latestReport.letter_number ?: 'ยังไม่ระบุ') : 'ยังไม่ระบุ' }}</div>
-                                <div class="muted" style="font-size:12px">วันที่ส่ง ก.ก.: {{ r.report_kk_date ?: (latestReport ? latestReport.report_date : 'ยังไม่ส่ง') }}</div>
+                                {% if r.track_id > 0 %}
+                                    <a
+                                        class="csc-inquiry-code-link tabular"
+                                        href="{{ path('inquiry_edit', {id: r.track_id, mode: 'view'}) }}"
+                                        title="ดูรายละเอียดสำนวนสอบสวน {{ r.inquiry_code }}"
+                                        aria-label="ดูรายละเอียดสำนวนสอบสวน {{ r.inquiry_code }}"
+                                    ><b>{{ r.inquiry_code }}</b></a>
+                                {% else %}
+                                    <b>{{ r.inquiry_code }}</b>
+                                {% endif %}
+                                <div class="case-dossier-links">
+                                    <a
+                                        class="dossier-code-link is-case tabular"
+                                        href="{{ path('case_intake_view', {id: r.case_id, mode: 'view'}) }}"
+                                        title="ดูข้อมูลเรื่อง {{ r.case_number }}{{ r.preliminary_allegation ? ' · ' ~ r.preliminary_allegation : '' }}"
+                                        aria-label="ดูข้อมูลเรื่อง {{ r.case_number }}"
+                                    >{{ r.case_number }}</a>
+                                    {% for inv in r.investigation_dossiers ?? [] %}
+                                        <span class="csc-code-sep" aria-hidden="true">·</span>
+                                        <a
+                                            class="dossier-code-link is-investigation tabular"
+                                            href="{{ path('investigation_edit', {id: inv.id, mode: 'view'}) }}"
+                                            title="ดูข้อมูลสำนวนสืบสวน {{ inv.code }}{{ inv.definition ? ' · ' ~ inv.definition : '' }}"
+                                            aria-label="ดูข้อมูลสำนวนสืบสวน {{ inv.code }}"
+                                        >{{ inv.code }}</a>
+                                    {% endfor %}
+                                </div>
                             </td>
                             <td>
-                                {% if r.kk_resolution or r.kk_resolution_date %}
-                                    <span class="pill workflow-clear">มีมติ ก.ก. แล้ว</span>
-                                    <div style="margin-top:4px;font-size:12.5px">{{ r.kk_resolution ?: 'บันทึกมติแล้ว' }}</div>
-                                    {% if r.kk_resolution_date %}
-                                        <div class="muted tabular" style="font-size:11.5px">วันที่มติ: {{ r.kk_resolution_date }}</div>
-                                    {% endif %}
-                                {% elseif r.report_kk_date or latestReport %}
-                                    <span class="pill workflow-warn">อยู่ระหว่าง อ.ก.ก. วิสามัญฯ พิจารณา</span>
-                                {% else %}
-                                    <span class="pill workflow-neutral">รอจัดส่งเอกสาร ก.ก.</span>
+                                <div>
+                                    <span class="pill {{ r.is_serious ? 'pill-tone-amber' : 'workflow-stage' }}">{{ r.severity_label }}</span>
+                                </div>
+                            </td>
+                            <td>
+                                <div>
+                                    <span class="pill {{ r.dispatch_pill_class }}">{{ r.dispatch_status_label }}</span>
+                                </div>
+                                {% if r.dispatch_status_subline %}
+                                    <div class="inv-meta-subline muted tabular">{{ r.dispatch_status_subline }}</div>
                                 {% endif %}
                             </td>
                             <td class="right">
-                                <a class="btn small secondary" href="{{ path('case_detail', {id: r.case_id, page: 4}) }}">อัปเดตสถานะ (แท็บ 4)</a>
+                                <div class="role-row-actions">
+                                    <button
+                                        type="button"
+                                        class="icon-action-btn"
+                                        data-open-csc-modal="{{ r.record_key }}"
+                                        data-inquiry-code="{{ r.inquiry_code }}"
+                                        data-case-number="{{ r.case_number }}"
+                                        data-can-edit="{{ r.can_edit ? '1' : '0' }}"
+                                        data-full-case-url="{{ path('case_detail', {id: r.case_id, page: 4}) }}"
+                                        title="ดูประวัติหนังสือรับ-ส่ง"
+                                        aria-label="ดูประวัติหนังสือรับ-ส่ง"
+                                        data-tooltip="ดูประวัติหนังสือรับ-ส่ง"
+                                    >
+                                        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/>
+                                            <circle cx="12" cy="12" r="3"/>
+                                        </svg>
+                                    </button>
+                                </div>
                             </td>
                         </tr>
                     {% endfor %}
-                    {% if not records %}
+                    {% if not trackingRows %}
                         <tr>
-                            <td colspan="6" class="muted" style="text-align:center;padding:28px 16px">ยังไม่มีรายการส่งต่อ ก.ก. ในขอบเขตสิทธิ์</td>
+                            <td colspan="4" class="muted" style="text-align:center;padding:28px 16px">
+                                {% if (stats.total ?? 0) > 0 %}
+                                    ไม่พบรายการส่งหนังสือถึงสำนักงาน ก.ก. ที่ตรงกับการค้นหา
+                                {% else %}
+                                    ยังไม่มีรายการส่งต่อ ก.ก. ในขอบเขตสิทธิ์
+                                {% endif %}
+                            </td>
                         </tr>
                     {% endif %}
                 </tbody>
             </table>
         </div>
     </section>
+
+    {% if trackingRows|length > 0 %}
+        <div hidden aria-hidden="true">
+            {% for r in trackingRows %}
+                {% set historyEntries = r.dispatch_history ?? [] %}
+                <div data-csc-tracking-panel="{{ r.record_key }}" data-readonly="{{ r.can_edit ? '0' : '1' }}">
+                    <div class="inv-modal-kpi-strip" role="region" aria-label="สรุปสถานะหนังสือรับ-ส่ง สำนักงาน ก.ก.">
+                        <div class="inv-modal-kpi-card" data-modal-kpi="type">
+                            <div class="inv-modal-kpi-label">ประเภทสอบสวน</div>
+                            <div class="inv-modal-kpi-main">
+                                <span class="pill {{ r.is_serious ? 'pill-tone-amber' : 'workflow-stage' }}">{{ r.severity_label }}</span>
+                            </div>
+                            <div class="inv-modal-kpi-sub muted">ผู้ถูกกล่าวหา: {{ r.subject_label }}</div>
+                        </div>
+
+                        <div class="inv-modal-kpi-card" data-modal-kpi="status">
+                            <div class="inv-modal-kpi-label">สถานะล่าสุด</div>
+                            <div class="inv-modal-kpi-main">
+                                <span class="pill {{ r.dispatch_pill_class }}">{{ r.dispatch_status_label }}</span>
+                            </div>
+                            <div class="inv-modal-kpi-sub muted tabular">
+                                {{ r.dispatch_status_subline ?: 'หน่วยงาน → สำนักงาน ก.ก.' }}
+                            </div>
+                        </div>
+
+                        <div class="inv-modal-kpi-card" data-modal-kpi="correspondence">
+                            <div class="inv-modal-kpi-label">ประวัติหนังสือรับ-ส่ง</div>
+                            <div class="inv-modal-kpi-main tabular">
+                                <strong class="inv-modal-kpi-value">{{ historyEntries|length }} รายการ</strong>
+                            </div>
+                            <div class="inv-modal-kpi-sub muted">
+                                {{ r.latest_delivery_channel_label ?: ('หน่วยงาน: ' ~ r.unit) }}
+                            </div>
+                        </div>
+                    </div>
+
+                    <section class="modal-section inv-team-detail-card" data-modal-section="history" {% if not r.can_edit %}style="margin-bottom:0"{% endif %}>
+                        <div class="inv-team-detail-head">
+                            <div class="inv-team-detail-title-group">
+                                <h3 class="modal-section-title" style="margin:0">ประวัติหนังสือรับ-ส่ง</h3>
+                                <span class="pill workflow-neutral tabular">{{ historyEntries|length }} รายการ</span>
+                            </div>
+                            <div style="display:flex;align-items:center;gap:6px">
+                                <span class="pill workflow-neutral tabular">{{ r.inquiry_code }}</span>
+                                {% if not r.can_edit %}
+                                    <span class="pill readonly">อ่านอย่างเดียว</span>
+                                {% endif %}
+                            </div>
+                        </div>
+
+                        <div class="csc-history-context muted">
+                            <span class="tabular">เรื่อง <strong>{{ r.case_number }}</strong></span>
+                            {% if (r.investigation_codes ?? [])|length > 0 %}
+                                <span aria-hidden="true">·</span>
+                                <span class="tabular">สำนวนสืบสวน <strong>{{ r.investigation_codes|join(', ') }}</strong></span>
+                            {% endif %}
+                            <span aria-hidden="true">·</span>
+                            <span>หน่วยงานรับผิดชอบ: <strong>{{ r.unit }}</strong></span>
+                            <span aria-hidden="true">·</span>
+                            <span>ผู้ถูกกล่าวหา: <strong>{{ r.subject_label }}</strong></span>
+                        </div>
+
+                        {% if historyEntries|length > 0 %}
+                            <div class="csc-history-block">
+                                <div class="inv-modal-subtitle">ลำดับเวลา (Timeline)</div>
+                                <ol class="audit-timeline csc-history-timeline" aria-label="ลำดับเวลาประวัติหนังสือรับ-ส่ง">
+                                    {% for item in historyEntries %}
+                                        <li class="timeline-item tone-{{ item.timeline_tone }}" data-history-seq="{{ item.sequence_no }}">
+                                            <span class="timeline-dot" aria-hidden="true"></span>
+                                            <div class="timeline-card csc-history-card">
+                                                <div class="timeline-head">
+                                                    <div class="csc-history-badges">
+                                                        <span class="timeline-badge tone-{{ item.timeline_tone }} tabular">ครั้งที่ {{ item.sequence_no }}</span>
+                                                        <span class="pill {{ item.pill_class }}">{{ item.status_label }}</span>
+                                                        {% if item.delivery_channel_label %}
+                                                            <span class="pill workflow-neutral">{{ item.delivery_channel_label }}</span>
+                                                        {% endif %}
+                                                    </div>
+                                                    {% if item.recorded_by_name %}
+                                                        <div class="timeline-meta">
+                                                            <span class="timeline-actor">ผู้บันทึก: <strong>{{ item.recorded_by_name }}</strong></span>
+                                                        </div>
+                                                    {% endif %}
+                                                </div>
+
+                                                <dl class="csc-history-grid tabular">
+                                                    <div class="csc-history-field">
+                                                        <dt>เลขส่งหนังสือ (หน่วยงาน)</dt>
+                                                        <dd>
+                                                            <strong>{{ item.dispatch_letter_number ?: '-' }}</strong>
+                                                            <div class="inv-meta-subline muted">ลงวันที่: {{ item.dispatch_date ?: '-' }}</div>
+                                                        </dd>
+                                                    </div>
+                                                    <div class="csc-history-field">
+                                                        <dt>เลขรับหนังสือ (สำนักงาน ก.ก.)</dt>
+                                                        <dd>
+                                                            <strong>{{ item.receipt_letter_number ?: '-' }}</strong>
+                                                            <div class="inv-meta-subline muted">วันที่ลงรับ: {{ item.receipt_date ?: '-' }}</div>
+                                                        </dd>
+                                                    </div>
+                                                    <div class="csc-history-field">
+                                                        <dt>ช่องทางการจัดส่ง</dt>
+                                                        <dd>{{ item.delivery_channel_label ?: '-' }}</dd>
+                                                    </div>
+                                                    <div class="csc-history-field">
+                                                        <dt>หมายเหตุ / ผู้บันทึก</dt>
+                                                        <dd>
+                                                            {% if item.note or item.recorded_by_name %}
+                                                                {% if item.note %}
+                                                                    <div>{{ item.note }}</div>
+                                                                {% endif %}
+                                                                {% if item.recorded_by_name %}
+                                                                    <div class="inv-meta-subline muted">ผู้บันทึก: {{ item.recorded_by_name }}</div>
+                                                                {% endif %}
+                                                            {% else %}
+                                                                -
+                                                            {% endif %}
+                                                        </dd>
+                                                    </div>
+                                                </dl>
+                                            </div>
+                                        </li>
+                                    {% endfor %}
+                                </ol>
+                            </div>
+
+                            <div class="inv-modal-subblock">
+                                <div class="inv-modal-subtitle">ตารางประวัติหนังสือรับ-ส่ง</div>
+                                <div class="table-wrap csc-history-table-wrap">
+                                    <table class="csc-history-table">
+                                        <thead>
+                                            <tr>
+                                                <th>ครั้งที่</th>
+                                                <th>เลขส่งหนังสือ (หน่วยงาน) / ลงวันที่</th>
+                                                <th>เลขรับหนังสือ (สำนักงาน ก.ก.) / วันที่ลงรับ</th>
+                                                <th>ช่องทางการจัดส่ง</th>
+                                                <th>หมายเหตุ / ผู้บันทึก</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {% for item in historyEntries %}
+                                                <tr data-history-row="{{ item.sequence_no }}">
+                                                    <td class="tabular"><b>{{ item.sequence_no }}</b></td>
+                                                    <td class="tabular">
+                                                        <div>{{ item.dispatch_letter_number ?: '-' }}</div>
+                                                        <div class="inv-meta-subline muted">ลงวันที่: {{ item.dispatch_date ?: '-' }}</div>
+                                                    </td>
+                                                    <td class="tabular">
+                                                        <div>{{ item.receipt_letter_number ?: '-' }}</div>
+                                                        <div class="inv-meta-subline muted">วันที่ลงรับ: {{ item.receipt_date ?: '-' }}</div>
+                                                    </td>
+                                                    <td>{{ item.delivery_channel_label ?: '-' }}</td>
+                                                    <td>
+                                                        {% if item.note or item.recorded_by_name %}
+                                                            {% if item.note %}
+                                                                <div class="workflow-remarks">{{ item.note }}</div>
+                                                            {% endif %}
+                                                            {% if item.recorded_by_name %}
+                                                                <div class="inv-meta-subline muted">ผู้บันทึก: {{ item.recorded_by_name }}</div>
+                                                            {% endif %}
+                                                        {% else %}
+                                                            -
+                                                        {% endif %}
+                                                    </td>
+                                                </tr>
+                                            {% endfor %}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        {% else %}
+                            <div class="empty-history-state">
+                                ยังไม่มีประวัติหนังสือรับ-ส่งสำหรับสำนวนนี้
+                            </div>
+                        {% endif %}
+                    </section>
+
+                    {% if r.can_edit %}
+                        <section class="modal-section inv-team-detail-card" style="margin-bottom:0" data-modal-section="dispatch">
+                            <div class="inv-team-detail-head">
+                                <h3 class="modal-section-title" style="margin:0">บันทึกการส่งหนังสือและยืนยันรับเรื่อง ก.ก.</h3>
+                                <span class="pill workflow-clear">แก้ไขได้</span>
+                            </div>
+
+                            <form
+                                method="post"
+                                action="{{ path('csc_tracking_save') }}"
+                                class="grid"
+                                data-csc-tracking-form
+                                novalidate
+                            >
+                                <input type="hidden" name="csrf" value="{{ csrfToken }}">
+                                <input type="hidden" name="case_id" value="{{ r.case_id }}">
+                                <input type="hidden" name="track_id" value="{{ r.track_id }}">
+                                <input type="hidden" name="subject_id" value="{{ r.subject_id }}">
+
+                                <div class="notice danger wide" data-csc-form-error role="alert" hidden></div>
+
+                                <div>
+                                    <label>เลขส่งหนังสือ (หน่วยงาน)</label>
+                                    <input
+                                        type="text"
+                                        name="proposal_letter_number"
+                                        value="{{ r.agency_dispatch_number }}"
+                                        placeholder="เช่น กท 0401/1234"
+                                    >
+                                </div>
+                                <div>
+                                    <label>ลงวันที่ (หน่วยงาน)</label>
+                                    <input
+                                        type="date"
+                                        name="report_kk_date"
+                                        value="{{ r.agency_dispatch_date }}"
+                                        data-fp-omit
+                                    >
+                                </div>
+                                <div>
+                                    <label>เลขรับหนังสือ (สำนักงาน ก.ก.)</label>
+                                    <input
+                                        type="text"
+                                        name="csc_receipt_number"
+                                        value="{{ r.csc_receipt_number }}"
+                                        placeholder="เช่น รับ ก.ก. 567/2569"
+                                    >
+                                </div>
+                                <div>
+                                    <label>วันที่ลงรับ (สำนักงาน ก.ก.)</label>
+                                    <input
+                                        type="date"
+                                        name="csc_receipt_date"
+                                        value="{{ r.csc_receipt_date }}"
+                                        data-fp-omit
+                                    >
+                                </div>
+                                <div class="wide">
+                                    <label>ช่องทางการจัดส่ง</label>
+                                    <select name="delivery_channel">
+                                        <option value="">-- เลือกช่องทางการจัดส่ง --</option>
+                                        {% for channelKey, channelLabel in options.delivery_channels ?? {} %}
+                                            <option value="{{ channelKey }}" {{ (r.latest_delivery_channel ?? '') == channelKey ? 'selected' : '' }}>{{ channelLabel }}</option>
+                                        {% endfor %}
+                                    </select>
+                                </div>
+                                <div class="wide">
+                                    <label>หมายเหตุ</label>
+                                    <input
+                                        type="text"
+                                        name="note"
+                                        value="{{ r.latest_note }}"
+                                        placeholder="ระบุหมายเหตุเพิ่มเติม (ถ้ามี)"
+                                    >
+                                </div>
+                                {% if r.reports|length > 0 %}
+                                    <div class="wide">
+                                        <label class="csc-entry-mode-option">
+                                            <input type="checkbox" name="entry_mode" value="append">
+                                            <span>บันทึกเป็นรายการส่ง-รับครั้งใหม่ (เก็บประวัติครั้งก่อนหน้าไว้)</span>
+                                        </label>
+                                    </div>
+                                {% endif %}
+                                <div class="actions wide">
+                                    <button type="submit" class="btn green">บันทึกประวัติหนังสือรับ-ส่ง</button>
+                                </div>
+                            </form>
+                        </section>
+                    {% endif %}
+                </div>
+            {% endfor %}
+        </div>
+
+        <div
+            id="csc-tracking-modal"
+            class="modal-backdrop"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="csc-modal-title"
+            hidden
+        >
+            <div class="modal-dialog modal-dialog-wide" role="document">
+                <div class="modal-header">
+                    <div>
+                        <h2 id="csc-modal-title" class="section-title" style="margin:0">
+                            <span class="title-accent" aria-hidden="true"></span>
+                            ประวัติหนังสือรับ-ส่ง สำนักงาน ก.ก.
+                        </h2>
+                        <div class="muted tabular" id="csc-modal-subtitle" style="font-size:12.5px;margin-top:3px"></div>
+                    </div>
+                    <div style="display:flex;align-items:center;gap:10px">
+                        <span id="csc-modal-access-badge" class="pill readonly">อ่านอย่างเดียว</span>
+                        <button type="button" class="modal-close-btn" data-close-csc-modal aria-label="ปิดหน้าต่าง">×</button>
+                    </div>
+                </div>
+                <div class="modal-body" id="csc-modal-body"></div>
+                <div class="modal-footer">
+                    <button type="button" class="btn gray" data-close-csc-modal>ปิดหน้าต่าง</button>
+                </div>
+            </div>
+        </div>
+    {% endif %}
+
+    <script>
+        window.addEventListener("DOMContentLoaded", () => {
+            const fromAlt = document.querySelector("[data-filter-date-from]")
+                ?._flatpickr?.altInput;
+            const toAlt = document.querySelector("[data-filter-date-to]")?._flatpickr
+                ?.altInput;
+            if (fromAlt) fromAlt.placeholder = "เลือกวันที่เริ่มต้น (พ.ศ.)";
+            if (toAlt) toAlt.placeholder = "เลือกวันที่สิ้นสุด (พ.ศ.)";
+
+            const table = document.getElementById("csc-tracking-table");
+            const modal = document.getElementById("csc-tracking-modal");
+            const modalBody = document.getElementById("csc-modal-body");
+            const modalSubtitle = document.getElementById("csc-modal-subtitle");
+            const accessBadge = document.getElementById("csc-modal-access-badge");
+            const fullLink = document.getElementById("csc-modal-full-link");
+
+            let lastTrigger = null;
+            let modalPickers = [];
+
+            function destroyModalPickers() {
+                for (const picker of modalPickers) {
+                    try {
+                        picker.destroy();
+                    } catch (_) {}
+                }
+                modalPickers = [];
+            }
+
+            function initModalPickers(container) {
+                if (typeof flatpickr !== "function" || !container) return;
+                const displayYear = (_, __, picker) => {
+                    const field = picker.currentYearElement;
+                    let label = field.parentNode.querySelector("output");
+                    if (!label) {
+                        field.hidden = true;
+                        label = document.createElement("output");
+                        label.setAttribute("aria-label", "ปี พ.ศ.");
+                        field.after(label);
+                    }
+                    label.value = String(picker.currentYear + 543);
+                };
+                container.querySelectorAll('input[type="date"]').forEach((input) => {
+                    input.removeAttribute("data-fp-omit");
+                    const picker = flatpickr(input, {
+                        locale: "th",
+                        dateFormat: "Y-m-d",
+                        altInput: true,
+                        altFormat: "j F Y",
+                        disableMobile: true,
+                        formatDate(date, format, locale) {
+                            if (format === "j F Y") {
+                                return (
+                                    date.getDate() +
+                                    " " +
+                                    locale.months.longhand[date.getMonth()] +
+                                    " " +
+                                    (date.getFullYear() + 543)
+                                );
+                            }
+                            return flatpickr.formatDate(date, format, locale);
+                        },
+                        onReady: displayYear,
+                        onOpen: displayYear,
+                        onMonthChange: displayYear,
+                        onYearChange: displayYear,
+                    });
+                    if (picker) modalPickers.push(picker);
+                });
+            }
+
+            function openCscModal(
+                recordKey,
+                inquiryCode,
+                caseNumber,
+                canEdit,
+                fullCaseUrl,
+                trigger,
+            ) {
+                if (!modal || !modalBody) return;
+                const source = document.querySelector(
+                    `[data-csc-tracking-panel="${CSS.escape(recordKey)}"]`,
+                );
+                if (!source) return;
+                destroyModalPickers();
+                if (modalSubtitle) {
+                    const parts = [];
+                    if (inquiryCode) parts.push(`สำนวนสอบสวน ${inquiryCode}`);
+                    if (caseNumber) parts.push(`เรื่อง ${caseNumber}`);
+                    modalSubtitle.textContent = parts.join(" · ");
+                }
+                if (accessBadge) {
+                    accessBadge.textContent = canEdit ? "แก้ไขได้" : "อ่านอย่างเดียว";
+                    accessBadge.className = canEdit
+                        ? "pill workflow-clear"
+                        : "pill readonly";
+                }
+                if (fullLink) {
+                    if (fullCaseUrl) {
+                        fullLink.href = fullCaseUrl;
+                        fullLink.hidden = false;
+                    } else {
+                        fullLink.href = "#";
+                        fullLink.hidden = true;
+                    }
+                }
+                modalBody.innerHTML = source.innerHTML;
+                initModalPickers(modalBody);
+                modalBody.scrollTop = 0;
+                lastTrigger = trigger || null;
+                modal.hidden = false;
+                document.body.style.overflow = "hidden";
+                modal.querySelector("[data-close-csc-modal]")?.focus();
+            }
+
+            function closeCscModal() {
+                if (!modal || modal.hidden) return;
+                destroyModalPickers();
+                modal.hidden = true;
+                document.body.style.overflow = "";
+                if (lastTrigger && typeof lastTrigger.focus === "function") {
+                    lastTrigger.focus();
+                }
+                lastTrigger = null;
+            }
+
+            table?.addEventListener("click", (event) => {
+                const btn = event.target.closest("[data-open-csc-modal]");
+                if (!btn) return;
+                openCscModal(
+                    btn.dataset.openCscModal || "",
+                    btn.dataset.inquiryCode || "",
+                    btn.dataset.caseNumber || "",
+                    btn.dataset.canEdit === "1",
+                    btn.dataset.fullCaseUrl || "",
+                    btn,
+                );
+            });
+
+            modal?.addEventListener("click", (event) => {
+                if (
+                    event.target === modal ||
+                    event.target.closest("[data-close-csc-modal]")
+                ) {
+                    closeCscModal();
+                }
+            });
+
+            document.addEventListener("keydown", (event) => {
+                if (event.key === "Escape" && modal && !modal.hidden) {
+                    event.preventDefault();
+                    closeCscModal();
+                }
+            });
+
+            modalBody?.addEventListener("submit", async (event) => {
+                const form = event.target.closest("[data-csc-tracking-form]");
+                if (!form) return;
+                event.preventDefault();
+
+                const errorBox = form.querySelector("[data-csc-form-error]");
+                const submitBtn = form.querySelector('button[type="submit"]');
+                if (errorBox) {
+                    errorBox.hidden = true;
+                    errorBox.textContent = "";
+                }
+                if (submitBtn) submitBtn.disabled = true;
+
+                try {
+                    const response = await fetch(form.action, {
+                        method: "POST",
+                        body: new FormData(form),
+                        headers: {
+                            Accept: "application/json",
+                            "X-Requested-With": "XMLHttpRequest",
+                        },
+                        credentials: "same-origin",
+                    });
+
+                    let payload = null;
+                    try {
+                        payload = await response.json();
+                    } catch (_) {
+                        payload = null;
+                    }
+
+                    if (response.ok && payload && payload.ok) {
+                        const nextUrl = new URL(window.location.href);
+                        nextUrl.searchParams.set("saved", "1");
+                        window.location.assign(nextUrl.toString());
+                        return;
+                    }
+
+                    const message =
+                        (payload && payload.message) ||
+                        (response.status === 403
+                            ? "ท่านไม่มีสิทธิ์แก้ไขข้อมูลการส่งหนังสือนี้"
+                            : "ไม่สามารถบันทึกข้อมูลได้ กรุณาลองใหม่อีกครั้ง");
+                    if (errorBox) {
+                        errorBox.textContent = message;
+                        errorBox.hidden = false;
+                    }
+                    if (submitBtn) submitBtn.disabled = false;
+                } catch (_) {
+                    if (errorBox) {
+                        errorBox.textContent =
+                            "เกิดข้อผิดพลาดในการเชื่อมต่อ กรุณาลองใหม่อีกครั้ง";
+                        errorBox.hidden = false;
+                    }
+                    if (submitBtn) submitBtn.disabled = false;
+                }
+            });
+        });
+    </script>
 {% endblock %}

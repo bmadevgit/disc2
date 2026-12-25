@@ -201,8 +201,17 @@ final readonly class SaveInvestigationDossier
             }
 
             $stage = (string)($case['stage'] ?? '');
-            if ($stage === '' || $stage === 'case_info' || $stage === 'legacy') {
-                $this->cases->setStage($caseId, 'fact_finding', null);
+            $hasDiscipline = $this->tracks->disciplineForCase($caseId) !== [];
+            if (!$hasDiscipline) {
+                $invClosure = $this->cases->evaluateInvestigationClosure($caseId);
+                if ($invClosure['is_closed']) {
+                    $closedDate = $invClosure['closed_date'] !== ''
+                        ? $invClosure['closed_date']
+                        : $this->clock->withTimeZone('Asia/Bangkok')->now()->format('Y-m-d');
+                    $this->cases->setStage($caseId, 'closed', $closedDate);
+                } elseif ($stage === '' || $stage === 'case_info' || $stage === 'legacy' || $stage === 'closed') {
+                    $this->cases->setStage($caseId, 'fact_finding', null);
+                }
             }
 
             $trackId = $this->tracks->ensureFirst($caseId, TrackType::Fact);

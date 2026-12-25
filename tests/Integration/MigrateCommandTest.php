@@ -24,6 +24,7 @@ final class MigrateCommandTest extends SyntheticDatabaseTestCase
         '010_role_audit_logs',
         '011_rbac_additive_model',
         '012_rbac_multirole_and_unit_level4',
+        '013_csc_dispatch_history_fields',
     ];
 
     public function testFreshBaseAndRepeatedRunPreservesRecords(): void

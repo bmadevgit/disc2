@@ -21,8 +21,11 @@ final readonly class CaseListQuery
     public function fetch(CaseScope $scope, array $parameters): array
     {
         $filters = [];
-        foreach (['q', 'unit', 'type', 'stage', 'finding', 'date', 'date_from', 'date_to'] as $key) {
+        foreach (['q', 'unit', 'type', 'stage', 'finding', 'date', 'date_from', 'date_to', 'dossier_status'] as $key) {
             $filters[$key] = is_string($parameters[$key] ?? null) ? trim($parameters[$key]) : '';
+        }
+        if (!in_array($filters['dossier_status'], ['', 'waiting', 'linked', 'closed'], true)) {
+            $filters['dossier_status'] = '';
         }
         $options = [
             'unit' => [],
@@ -38,12 +41,48 @@ final readonly class CaseListQuery
         $dateTo = $this->validIsoDate($filters['date_to']);
         $hasDateRange = $dateFrom !== '' || $dateTo !== '';
 
+        $stats = [
+            'total' => 0,
+            'waiting' => 0,
+            'linked' => 0,
+            'closed' => 0,
+        ];
+
+        $scopedCases = $this->cases->visibleTo($scope);
+        $dossiersByCase = $this->cases->linkedDossiersForCases(
+            array_map(static fn (array $row): int => (int)$row['id'], $scopedCases)
+        );
+        $closureByCase = $this->cases->closureStatusForCases($scopedCases);
+
         $visibleCases = [];
-        foreach ($this->cases->visibleTo($scope) as $case) {
+        foreach ($scopedCases as $case) {
+            $caseId = (int)$case['id'];
+            $linkedDossiers = $dossiersByCase[$caseId] ?? [];
+            $isLinked = ((int)($case['dossier_count'] ?? 0) > 0) || ((int)($case['track_count'] ?? 0) > 0);
+            $isClosed = !empty($closureByCase[$caseId]['is_closed']);
+            ++$stats['total'];
+            if ($isClosed) {
+                ++$stats['closed'];
+            } elseif ($isLinked) {
+                ++$stats['linked'];
+            } else {
+                ++$stats['waiting'];
+            }
+
             $unit = $case['unit'] ?: 'ยังไม่ระบุ';
             $type = $case['case_type'] ?: 'ยังไม่ระบุ';
             $options['unit'][$unit] = $unit;
             $options['type'][$type] = $type;
+
+            if ($filters['dossier_status'] === 'waiting' && ($isLinked || $isClosed)) {
+                continue;
+            }
+            if ($filters['dossier_status'] === 'linked' && (!$isLinked || $isClosed)) {
+                continue;
+            }
+            if ($filters['dossier_status'] === 'closed' && !$isClosed) {
+                continue;
+            }
             if (($filters['unit'] !== '' && $unit !== $filters['unit'])
                 || ($filters['type'] !== '' && $type !== $filters['type'])
                 || ($filters['stage'] !== '' && $case['stage'] !== $filters['stage'])) {
@@ -67,6 +106,9 @@ final readonly class CaseListQuery
             }
 
             $tokens = [$case['เลขที่สำนวน'], $case['preliminary_allegation'] ?? '', $agencyDisplay, $case['unit']];
+            foreach ($linkedDossiers as $dossierItem) {
+                $tokens[] = $dossierItem['code'];
+            }
             $counts = [];
             foreach ($this->subjects->withCurrentFindings($case['id']) as $row) {
                 $person = SubjectPresentation::forReader($row, $scope->canAdminister());
@@ -80,12 +122,23 @@ final readonly class CaseListQuery
                 || ($filters['finding'] !== '' && !isset($counts[$filters['finding']]))) {
                 continue;
             }
-            $canEdit = ($case['submitted_by_id'] ?? '') !== '' && (string)$case['submitted_by_id'] === $scope->actorId;
-            $visibleCases[] = $case + ['agency' => $agencyDisplay, 'counts' => $counts, 'subject_count' => array_sum($counts), 'can_edit' => $canEdit];
+            $isOwner = ($case['submitted_by_id'] ?? '') !== '' && (string)$case['submitted_by_id'] === $scope->actorId;
+            $canModify = $isOwner && !$isLinked && !$isClosed;
+            $visibleCases[] = $case + [
+                'agency' => $agencyDisplay,
+                'counts' => $counts,
+                'subject_count' => array_sum($counts),
+                'linked_dossiers' => $linkedDossiers,
+                'is_linked_to_dossier' => $isLinked,
+                'is_closed' => $isClosed,
+                'is_owner' => $isOwner,
+                'can_edit' => $canModify,
+                'can_delete' => $canModify,
+            ];
         }
         asort($options['unit'], SORT_NATURAL);
         asort($options['type'], SORT_NATURAL);
-        return compact('visibleCases', 'filters', 'options');
+        return compact('visibleCases', 'filters', 'options', 'stats');
     }
 
     private function validIsoDate(string $value): string

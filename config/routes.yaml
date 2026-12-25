@@ -25,6 +25,12 @@ case_index: { path: /index.php, controller: App\Controller\CaseListController, m
 case_home: { path: /, controller: App\Controller\CaseListController, methods: [GET] }
 case_create: { path: /cases/new, controller: App\Controller\CaseListController::create, methods: [GET] }
 case_intake_view: { path: /case_intake, controller: App\Controller\CaseListController::view, methods: [GET] }
+case_delete:
+    path: /cases/{id}/delete
+    controller: App\Controller\CaseWriteController::delete
+    methods: [POST, DELETE]
+    requirements:
+        id: '\d+'
 investigation_index: { path: /investigations, controller: App\Controller\WorkflowStageController::investigations, methods: [GET] }
 investigation_create: { path: /investigations/new, controller: App\Controller\InvestigationDossierController::create, methods: [GET] }
 investigation_save: { path: /investigations/save, controller: App\Controller\InvestigationDossierController::save, methods: [GET, POST] }
@@ -34,9 +40,34 @@ investigation_edit:
     methods: [GET]
     requirements:
         id: '\d+'
+investigation_delete:
+    path: /investigations/{id}/delete
+    controller: App\Controller\InvestigationDossierController::delete
+    methods: [POST, DELETE]
+    requirements:
+        id: '\d+'
 inquiry_index: { path: /inquiries, controller: App\Controller\WorkflowStageController::inquiries, methods: [GET] }
 inquiry_create: { path: /inquiries/new, controller: App\Controller\WorkflowStageController::createInquiry, methods: [GET] }
+inquiry_edit:
+    path: /inquiries/{id}
+    controller: App\Controller\WorkflowStageController::viewInquiry
+    methods: [GET]
+    requirements:
+        id: '\d+'
+inquiry_view:
+    path: /inquiries/{id}/view
+    controller: App\Controller\WorkflowStageController::redirectInquiryView
+    methods: [GET]
+    requirements:
+        id: '\d+'
+inquiry_delete:
+    path: /inquiries/{id}/delete
+    controller: App\Controller\WorkflowStageController::deleteInquiry
+    methods: [POST, DELETE]
+    requirements:
+        id: '\d+'
 csc_tracking: { path: /csc/tracking, controller: App\Controller\WorkflowStageController::cscTracking, methods: [GET] }
+csc_tracking_save: { path: /csc/tracking/save, controller: App\Controller\WorkflowStageController::saveCscTracking, methods: [POST] }
 csc_penalties: { path: /csc/penalties, controller: App\Controller\WorkflowStageController::cscPenalties, methods: [GET] }
 csc_penalty_order_modal:
     path: /csc/penalties/{id}/order-modal
